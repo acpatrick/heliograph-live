@@ -77,3 +77,94 @@ def turb_features(lat, lon, G, nat=None):
     out["r_max05"] = np.where(w.any(1), np.where(w, G.o05.values, -1).max(1), np.nan)
     out["r_nat"] = float((G.o05 >= 0.25).mean()) if nat is None else nat
     return out
+
+
+# --- NOAA GloTEC (2026-12-01) ----------------------------------------------------------------------------
+# Global map of the upper atmosphere (total electron content) every 10 minutes, with an 'anomaly' from normal.
+# Tested in rtk_roti_test.py --glotec on 28 storm days (held out by day and place): storm-hour Brier 2 hours
+# ahead 0.117 -> 0.109, better in all 2,000 day resamples. Grid 2.5 deg lat x 5 deg lon (72 x 72).
+GLO = ["g_anom", "g_tec", "g_danom", "g_maxabs"]
+GLO_LAT = np.arange(-88.75, 90, 2.5)
+GLO_LON = np.arange(-177.5, 180, 5.0)
+
+
+def glotec_archive():
+    """{'time': DatetimeIndex, 'anom': (T,72,72), 'tec': (T,72,72)} from the daily NetCDF files in ref/glotec_nc
+    (services.swpc.noaa.gov/products/glotec/netcdf_2d_urt/, from 2025-05-12), or None."""
+    files = sorted((ROOT / "ref" / "glotec_nc").glob("GloTEC_TEC_*.nc"))
+    if not files:
+        return None
+    import xarray as xr
+    parts = [xr.open_dataset(f)[["TEC", "anomaly"]].load() for f in files]
+    G = xr.concat(parts, dim="time").sortby("time")
+    G = G.sel(latitude=GLO_LAT, longitude=GLO_LON, method="nearest")
+    return {"time": pd.DatetimeIndex(G.time.values), "anom": G.anomaly.values, "tec": G.TEC.values}
+
+
+def glotec_live(D, timeout=60):
+    """The same dict from SWPC's live GeoJSON maps: the latest map that was out by decision time D and the one
+    about an hour earlier (enough for every feature). None if SWPC can't be reached."""
+    import json
+    import urllib.request
+    base = "https://services.swpc.noaa.gov"
+    try:
+        idx = json.loads(urllib.request.urlopen(f"{base}/products/glotec/geojson_2d_urt.json", timeout=timeout).read())
+        if not idx:          # the index sometimes comes back empty (seen 2026-12-01); the folder listing still works
+            import re
+            html = urllib.request.urlopen(f"{base}/products/glotec/geojson_2d_urt/", timeout=timeout).read().decode("utf-8", "ignore")
+            names = sorted(set(re.findall(r'href="(glotec_icao_(\d{8}T\d{6})Z\.geojson)"', html)))
+            idx = [{"url": f"/products/glotec/geojson_2d_urt/{f}", "time_tag": pd.Timestamp(s).isoformat()} for f, s in names]
+        tt = pd.DatetimeIndex([pd.Timestamp(e["time_tag"]).tz_localize(None) for e in idx]).as_unit("ns")
+        D = (pd.Timestamp(D).tz_localize(None) if pd.Timestamp(D).tzinfo else pd.Timestamp(D)).as_unit("ns")
+        pick = sorted({int(np.searchsorted(tt, D - pd.Timedelta(minutes=10), side="right") - 1),
+                       int(np.searchsorted(tt, D - pd.Timedelta(minutes=70), side="right") - 1)})
+        times, A, E = [], [], []
+        for k in pick:
+            if k < 0:
+                continue
+            g = json.loads(urllib.request.urlopen(base + idx[k]["url"], timeout=timeout).read())
+            a = np.full((72, 72), np.nan); e = np.full((72, 72), np.nan)
+            for f in g["features"]:
+                lo, la = f["geometry"]["coordinates"][:2]
+                i, j = int(round((la - GLO_LAT[0]) / 2.5)), int(round((lo - GLO_LON[0]) / 5.0))
+                if 0 <= i < 72 and 0 <= j < 72:
+                    a[i, j] = f["properties"].get("anomaly", np.nan); e[i, j] = f["properties"].get("tec", np.nan)
+            times.append(tt[k]); A.append(a); E.append(e)
+        if not times:
+            return None
+        return {"time": pd.DatetimeIndex(times), "anom": np.array(A), "tec": np.array(E)}
+    except Exception as ex:
+        print("GloTEC live failed:", ex)
+        return None
+
+
+def glotec_features(lat, lon, D, G):
+    """GloTEC features for places at decision times D (one per row, naive UTC): the anomaly and TEC of the latest
+    map out by then (maps post ~10 min late), the anomaly's change over the hour before, and the largest |anomaly|
+    within +-5 deg lat / +-5 deg lon. NaN where no map is within the hour (e.g. before the archive starts)."""
+    lat, lon = np.asarray(lat, float), np.asarray(lon, float)
+    out = pd.DataFrame(np.nan, index=range(len(lat)), columns=GLO)
+    if G is None or len(lat) == 0:
+        return out
+    D = pd.DatetimeIndex(D)
+    if D.tz is not None:
+        D = D.tz_localize(None)
+    D = D.as_unit("ns")                 # same unit on both sides (searchsorted refuses mixed units)
+    gt = pd.DatetimeIndex(G["time"]).as_unit("ns")
+    li = np.clip(np.round((lat - GLO_LAT[0]) / 2.5).astype(int), 0, 71)
+    lj = np.clip(np.round((lon - GLO_LON[0]) / 5.0).astype(int), 0, 71)
+
+    def at(ts):
+        k = gt.searchsorted(ts - pd.Timedelta(minutes=10), side="right") - 1
+        kc = np.clip(k, 0, len(gt) - 1)
+        return kc, (k >= 0) & (np.abs((gt[kc] - ts).total_seconds()) < 3600)
+    k0, ok0 = at(D)
+    k1, ok1 = at(D - pd.Timedelta(hours=1))
+    A, E = G["anom"], G["tec"]
+    out["g_anom"] = np.where(ok0, A[k0, li, lj], np.nan)
+    out["g_tec"] = np.where(ok0, E[k0, li, lj], np.nan)
+    out["g_danom"] = out.g_anom.values - np.where(ok1, A[k1, li, lj], np.nan)
+    win = [(a, b) for a in (-2, -1, 0, 1, 2) for b in (-1, 0, 1)]
+    with np.errstate(all="ignore"):
+        out["g_maxabs"] = np.where(ok0, np.nanmax([np.abs(A[k0, np.clip(li + a, 0, 71), (lj + b) % 72]) for a, b in win], 0), np.nan)
+    return out

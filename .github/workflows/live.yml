@@ -50,6 +50,7 @@ jobs:
           NASA_API_KEY: ${{ secrets.NASA_API_KEY }}
           ES_OAUTH2__REFRESH_TOKEN: ${{ secrets.ES_REFRESH_TOKEN }}
           HELIO_ES: "1"
+          HELIO_GLOTEC: "1"
           HELIO_NOPUSH: ${{ inputs.dry_run && '1' || '' }}
         run: python ci_run.py
       - name: Keep this run's results for checking

@@ -12,12 +12,14 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
+import os
+
 import joblib
 import numpy as np
 import pandas as pd
 import requests
 
-from rtk_feats import mlat, sw_features, turb_features
+from rtk_feats import GLO, glotec_features, glotec_live, mlat, sw_features, turb_features
 
 ROOT = Path(__file__).resolve().parent
 SWPC = "https://services.swpc.noaa.gov"
@@ -118,10 +120,23 @@ def chances(R, D=None):
     use_t = G is not None
     if use_t:
         F = pd.concat([F, turb_features(lat, lon, G)], axis=1)
+    # NOAA GloTEC (2026-12-01): the model trained with it (ref/rtk_model_glotec.joblib) only when the switch is on
+    # and the live map came through; otherwise the turbulence model, which never needed it
+    use_g = False
+    if use_t and ((ROOT / "ref" / "use_glotec.flag").exists() or os.environ.get("HELIO_GLOTEC") == "1")             and (ROOT / "ref" / "rtk_model_glotec.joblib").exists():
+        GG = glotec_live(D)
+        if GG is not None:
+            gf = glotec_features(lat, lon, pd.DatetimeIndex([pd.Timestamp(D)] * len(lat)), GG)
+            if gf.g_anom.notna().mean() > 0.9:
+                F = pd.concat([F, gf], axis=1)
+                M = joblib.load(ROOT / "ref" / "rtk_model_glotec.joblib")
+                use_g = True
+    print("chance model:", "turbulence + GloTEC" if use_g else ("turbulence" if use_t else "base"))
     out = {"D": D, "kp": kp, "kp_time": kp_t, "wind": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in sw.items()},
            "grid": {"lat0": LAT0, "lon0": LON0, "step": STEP, "rows": LA.shape[0], "cols": LA.shape[1]},
            "floor": round(100 * M.get("quiet_floor_0", 0.033), 1),
-           "turb": [[round(r.lat, 2), round(r.lon, 2), round(r.o05, 2)] for r in G.itertuples()] if use_t else None}
+           "turb": [[round(r.lat, 2), round(r.lon, 2), round(r.o05, 2)] for r in G.itertuples()] if use_t else None,
+           "glotec": use_g}
     for lead in (0, 2):
         if use_t:
             raw = M["models"][lead].predict_proba(F[M["features"]].values)[:, 1]
