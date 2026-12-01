@@ -119,10 +119,42 @@ def pick_pairs(h, n_max=120, spacing_km=70):
     return P
 
 
+# Extra pairs with EarthScope stations (2026-12-01; rtk_es_pairs.py vetted them over the 77 storm days: quiet-hour
+# failures 1-8%). Their truth is the baseline learned from quiet hours (te_e, te_n), solved from the same base
+# position (base_x/y/z), and stations NOAA doesn't post hourly come from EarthScope. Only while EarthScope is on.
+ES_PAIRS = ROOT / "ref" / "es_pairs.csv"
+ES_INFO = {}
+
+
+def es_pairs():
+    import earthscope
+    if not (ES_PAIRS.exists() and earthscope.enabled()):
+        return pd.DataFrame(columns=["base", "rover", "km", "lat", "lon"])
+    T = pd.read_csv(ES_PAIRS)
+    for r in T.itertuples():
+        ES_INFO[(r.base, r.rover)] = r
+        if not r.base_noaa_hourly:
+            ES_INFO[r.base] = "es"
+        if not r.rover_noaa_hourly:
+            ES_INFO[r.rover] = "es"
+    return T[["base", "rover", "km", "lat", "lon"]]
+
+
 def merged_obs(st, hours, tag):
     """Decompress the hourly files and join them into one RINEX 2 obs file."""
     out = WORK / f"{st}-{tag}.o"
     parts = []
+    if ES_INFO.get(st) == "es":                       # an EarthScope station: its hourly files (15 s)
+        import earthscope
+        txts = [earthscope.hourly_obs(st, h) for h in hours]
+        if any(x is None for x in txts):
+            raise RuntimeError(f"{st}: EarthScope hour missing")
+        for txt in txts:
+            k = txt.find("END OF HEADER")
+            k = txt.find("\n", k) + 1
+            parts.append(txt if not parts else txt[k:])
+        out.write_text("".join(parts), newline="\n")
+        return out
     try:
         blobs = [get(f"{BUCKET}/{hour_name(st, h)}") for h in hours]
     except Exception:
@@ -154,6 +186,18 @@ def nav_files(h):
 
 def one(args):
     row, hours, navs = args
+    if (row.base, row.rover) in ES_INFO:
+        # EarthScope posts each hour ~20-30 min after NOAA: if its newest hour isn't up yet, score the hour before
+        # (the dot is then an hour older than the NOAA ones; a later run in the hour usually catches up)
+        r = _one(row, hours, navs)
+        if r.get("status") == "no data" and "EarthScope hour missing" in str(r.get("err", "")):
+            r = _one(row, [h - timedelta(hours=1) for h in hours], navs)
+            r["hour_lag"] = 1
+        return r
+    return _one(row, hours, navs)
+
+
+def _one(row, hours, navs):
     tag = hours[-1].strftime("%Y%m%d%H")
     try:
         ro = merged_obs(row.rover, hours, tag)
@@ -161,7 +205,8 @@ def one(args):
     except Exception as e:
         return {"base": row.base, "rover": row.rover, "lat": row.lat, "lon": row.lon, "status": "no data", "err": str(e)[:60]}
     pos = WORK / f"{row.base}-{row.rover}-{tag}.pos"
-    bx = coord(row.base)
+    esp = ES_INFO.get((row.base, row.rover))
+    bx = np.array([esp.base_x, esp.base_y, esp.base_z]) if esp is not None else coord(row.base)
     t0, t1 = hours[0], hours[-1] + timedelta(hours=1)
     win = ["-ts", t0.strftime("%Y/%m/%d"), t0.strftime("%H:%M:%S"), "-te", t1.strftime("%Y/%m/%d"), t1.strftime("%H:%M:%S")]
     subprocess.run([str(EXE), "-k", str(WORK / "rtk.conf"), *win, "-r", *map(str, bx), "-o", str(pos),
@@ -177,7 +222,7 @@ def one(args):
     t = pd.to_datetime(x.d + " " + x.t, format="%Y/%m/%d %H:%M:%S.%f")
     # score the freshest 15 minutes: status ages fast (15 min old matches now ~85%, 2 hrs old ~60%)
     last = t >= pd.Timestamp(hours[-1].replace(tzinfo=None)) + pd.Timedelta(minutes=45)
-    te = enu(bx, coord(row.rover))
+    te = (esp.te_e, esp.te_n) if esp is not None else enu(bx, coord(row.rover))
     herr = np.hypot(x.e - te[0], x.n - te[1])
     good = (x.q == 1) & (herr < GOOD_CM / 100)
     fixed = x.q == 1
@@ -226,6 +271,10 @@ if __name__ == "__main__":
     hours = [h - timedelta(hours=k) for k in (2, 1, 0)]
     print("scoring hour", h.strftime("%Y-%m-%d %H:00 UTC"), flush=True)
     P = pick_pairs(h) if ("--pick" in sys.argv or not PAIRS.exists()) else pd.read_csv(PAIRS)
+    try:
+        P = pd.concat([P, es_pairs()], ignore_index=True)
+    except Exception as e:
+        print("EarthScope pairs skipped:", e)
     (WORK / "rtk.conf").write_text(CONF)
     for f in list(WORK.glob("*.pos")) + list(WORK.glob("*.o")):  # hourly runs: keep two days of work files
         if datetime.now().timestamp() - f.stat().st_mtime > 2 * 86400:
