@@ -122,7 +122,16 @@ def glotec_live(D, timeout=60):
         for k in pick:
             if k < 0:
                 continue
-            g = json.loads(urllib.request.urlopen(base + idx[k]["url"], timeout=timeout).read())
+            g = None
+            for kk in range(k, max(k - 4, -1), -1):   # the index can list a map that isn't on the server (404, seen
+                try:                                  # 2026-12-01): step back to the one before, up to 30 min
+                    g = json.loads(urllib.request.urlopen(base + idx[kk]["url"], timeout=timeout).read())
+                    k = kk
+                    break
+                except Exception:
+                    continue
+            if g is None:
+                continue
             a = np.full((72, 72), np.nan); e = np.full((72, 72), np.nan)
             for f in g["features"]:
                 lo, la = f["geometry"]["coordinates"][:2]
