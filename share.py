@@ -39,7 +39,11 @@ def badge(word):
 
 def card(word, bad, n, kp, when):
     from PIL import Image, ImageDraw, ImageFont
-    f = lambda name, s: ImageFont.truetype(str(Path(r"C:\Windows\Fonts") / name), s)
+    win = Path(r"C:\Windows\Fonts")
+    # Segoe UI on the PC; elsewhere (GitHub Actions, Linux) the site's own Atkinson Hyperlegible, as TTF in fonts/
+    alt = {"segoeuib.ttf": "atkinson-700-latin.ttf", "segoeui.ttf": "atkinson-400-latin.ttf"}
+    f = lambda name, s: ImageFont.truetype(str(win / name) if (win / name).exists()
+                                           else str(Path(__file__).resolve().parent / "fonts" / alt[name]), s)
     W, H = 1200, 630
     im = Image.new("RGB", (W, H), (9, 10, 15))
     d = ImageDraw.Draw(im)
