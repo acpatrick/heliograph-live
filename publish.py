@@ -1,0 +1,81 @@
+"""Push the public pages to GitHub Pages (github.com/acpatrick/heliograph). Only the finished pages go:
+out/*.html plus a start page, never code, data or the alerts outbox. Each push replaces the last one (one
+commit, amended and force-pushed), so the repo stays the size of one set of pages instead of growing by
+~7 MB an hour. Called at the end of the hourly job; by hand: python publish.py"""
+import os
+import shutil
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+SITE = Path(os.environ.get("HELIO_SITE") or ROOT.parent / "sites" / "heliograph")   # HELIO_SITE: the clone on GitHub Actions
+NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def git(*a):
+    return subprocess.run(["git", "-C", str(SITE), *a], capture_output=True, text=True, timeout=600, creationflags=NOWIN)
+
+
+def write_feed():
+    """RSS feed of storm reports (2026-11-30): one entry per report, newest first, so people can follow along
+    without signing up for anything."""
+    import re
+    from email.utils import format_datetime
+    items = []
+    for f in sorted(SITE.glob("storm-*.html"), reverse=True):
+        t = f.read_text(encoding="utf-8")
+        m = re.search(r"<title>(?:Heliograph: )?([^<]+)</title>", t)
+        day = datetime.strptime(f.stem[6:16], "%Y-%m-%d").replace(tzinfo=timezone.utc, hour=12)
+        title = (m.group(1) if m else f.stem).replace("&", "&amp;")
+        items.append(f"<item><title>{title}</title><link>https://acpatrick.github.io/heliograph/{f.name}</link>"
+                     f"<guid>https://acpatrick.github.io/heliograph/{f.name}</guid><pubDate>{format_datetime(day)}</pubDate>"
+                     f"<description>How RTK GPS held up across the US: {title[0].lower() + title[1:]}.</description></item>\n")
+    (SITE / "feed.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Heliograph storm reports</title>'
+                                   "<link>https://acpatrick.github.io/heliograph/</link><description>How RTK GPS held up across the US "
+                                   "during each big solar storm.</description><language>en-us</language>\n" + "".join(items)
+                                   + "</channel></rss>\n", encoding="utf-8")
+
+
+def publish():
+    if not (SITE / ".git").exists():
+        return "no site repo yet, skipped"
+    for f in SITE.glob("*.html"):
+        f.unlink()
+    for f in (ROOT / "out").glob("*.html"):          # index.html is the site; rtk-now/my-spot forward to it
+        shutil.copyfile(f, SITE / f.name)
+    for name in ("og.png", "badge.svg", "status.json", "lookup.json"):   # preview card, embeddable badge, status for others (share.py)
+        if (ROOT / "out" / name).exists():
+            shutil.copyfile(ROOT / "out" / name, SITE / name)
+    for f in (ROOT / "site_extra").glob("*"):         # files the site needs on every publish (Google Search Console check)
+        shutil.copyfile(f, SITE / f.name)
+    # sitemap for Google Search Console: the real pages only (not the forwarders, the check file or the preview)
+    pages = (["", "storms.html"] + sorted(f.name for f in SITE.glob("guide-*.html")) + sorted(f.name for f in SITE.glob("storm-*.html"))
+             + sorted(f.name for f in SITE.glob("replay-*.html")))
+    (SITE / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                                      + "".join(f"<url><loc>https://acpatrick.github.io/heliograph/{p}</loc></url>\n" for p in pages)
+                                      + "</urlset>\n", encoding="utf-8")
+    write_feed()
+    # the hourly record (storm reports read it) travels with the site, so a fresh GitHub Actions machine or the
+    # PC backup can pick up where the last run stopped (2026-12-01); derived numbers only, fine to be public
+    (SITE / "data").mkdir(exist_ok=True)
+    for name in ("rtk_now_history.csv", "turb_history.csv"):
+        if (ROOT / name).exists():
+            shutil.copyfile(ROOT / name, SITE / "data" / name)
+    shutil.rmtree(SITE / "preview", ignore_errors=True)   # the design being worked on, if any (see my_spot.write)
+    if (ROOT / "out" / "preview" / "index.html").exists():
+        shutil.copytree(ROOT / "out" / "preview", SITE / "preview")
+    (SITE / ".nojekyll").touch()
+    git("add", "-A")
+    when = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    c = git("commit", "--amend", "--no-edit", "--reset-author", "-m", f"Pages as of {when}")
+    if c.returncode:
+        return "commit failed: " + (c.stderr or c.stdout)[-200:]
+    if os.environ.get("HELIO_NOPUSH"):              # dry runs: commit in the clone, don't push
+        return "pushed (dry run, not sent) " + when
+    p = git("push", "--force", "origin", "main")
+    return "pushed " + when if p.returncode == 0 else "push failed: " + p.stderr[-200:]
+
+
+if __name__ == "__main__":
+    print(publish())

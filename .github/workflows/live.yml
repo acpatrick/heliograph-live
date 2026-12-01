@@ -1,0 +1,60 @@
+name: live map
+# Every 20 minutes: score the latest NOAA reference-station hour, rebuild the pages, push to acpatrick/heliograph.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build everything but don't push to the site"
+        type: boolean
+        default: true
+concurrency:
+  group: live
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: RTKLIB (rtklibexplorer v2.5.1, same version as the Windows build)
+        id: rtk
+        uses: actions/cache@v4
+        with:
+          path: tools/rnx2rtkp
+          key: rtklib-ex-2.5.1
+      - if: steps.rtk.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch v2.5.1 https://github.com/rtklibexplorer/RTKLIB.git /tmp/rtklib
+          make -C /tmp/rtklib/app/consapp/rnx2rtkp/gcc
+          mkdir -p tools && cp /tmp/rtklib/app/consapp/rnx2rtkp/gcc/rnx2rtkp tools/
+      - name: Site clone (deploy key with write access to acpatrick/heliograph only)
+        env:
+          DEPLOY_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh && printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          git clone --depth 1 git@github.com:acpatrick/heliograph.git site
+          git -C site config user.name "acpatrick"
+          git -C site config user.email "315149549+acpatrick@users.noreply.github.com"
+      - name: Run
+        env:
+          HELIO_SITE: site
+          RNX2RTKP: tools/rnx2rtkp
+          NASA_API_KEY: ${{ secrets.NASA_API_KEY }}
+          HELIO_NOPUSH: ${{ inputs.dry_run && '1' || '' }}
+        run: python ci_run.py
+      - name: Keep this run's results for checking
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: |
+            rtk_now.csv
+            out/index.html
+            out/status.json
+          retention-days: 3

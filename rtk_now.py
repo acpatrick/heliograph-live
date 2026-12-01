@@ -1,0 +1,278 @@
+"""Live RTK-health map: run real RTK between nearby NOAA CORS station pairs for the latest posted
+hours and map where it's fixing.
+
+Each pair acts like a farm base and a tractor 8-25 km apart. True offsets come from NOAA's
+published station coordinates, so every 30-s epoch is either good (RTK fixed, within 10 cm
+horizontally) or not. RTK runs over the last 3 posted hours so it has time to settle; only the
+last hour is scored.
+
+Writes gps/rtk_now.csv and the page gps/out/rtk-now.html.
+Usage: python gps/rtk_now.py [--pick]     (--pick rebuilds the pair list in ref/rtk_now_pairs.csv)
+       python gps/rtk_now.py --at 2026-11-25T16   (score a past hour, UTC)
+"""
+import gzip, json, os, re, subprocess, sys, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import hatanaka
+
+ROOT = Path(__file__).resolve().parent
+EXE = Path(os.environ.get("RNX2RTKP") or ROOT / "tools" / "rtklib" / "x" / "RTKLIB_EX_2.5.1" / "rnx2rtkp.exe")   # RNX2RTKP: Linux build on GitHub Actions
+BUCKET = "https://noaa-cors-pds.s3.amazonaws.com"
+WORK = ROOT / "rtk_now"; WORK.mkdir(exist_ok=True)
+PAIRS = ROOT / "ref" / "rtk_now_pairs.csv"
+CONF = """pos1-posmode=kinematic
+pos1-frequency=l1+l2
+pos1-soltype=forward
+pos1-elmask=15
+pos1-navsys=5
+pos1-ionoopt=brdc
+pos1-tropopt=saas
+pos2-armode=fix-and-hold
+pos2-gloarmode=fix-and-hold
+pos2-arthres=3
+out-solformat=enu
+out-outhead=off
+"""
+GOOD_CM = 10
+
+
+def get(url, timeout=60):
+    return urllib.request.urlopen(url, timeout=timeout).read()
+
+
+def hour_name(st, h, ext="d"):
+    doy = h.timetuple().tm_yday
+    return f"rinex/{h.year}/{doy:03d}/{st}/{st}{doy:03d}{chr(97 + h.hour)}.{h.year % 100:02d}{ext}.gz"
+
+
+def latest_hour(probe="mnrt"):
+    now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    for back in range(1, 6):
+        h = now - timedelta(hours=back)
+        try:
+            urllib.request.urlopen(urllib.request.Request(f"{BUCKET}/{hour_name(probe, h)}", method="HEAD"), timeout=30)
+            return h
+        except Exception:
+            pass
+    raise SystemExit("no recent hourly files found")
+
+
+_coord_cache = {}
+def coord(st):
+    if st not in _coord_cache:
+        x = get(f"{BUCKET}/coord/coord_20/{st}_20.coord.txt").decode(errors="ignore")
+        m = re.search(r"X\s*=\s*(-?\d+\.\d+).*?Y\s*=\s*(-?\d+\.\d+).*?Z\s*=\s*(-?\d+\.\d+)", x, re.S)
+        _coord_cache[st] = np.array([float(v) for v in m.groups()])
+    return _coord_cache[st]
+
+
+def enu(base, rover):
+    x, y, z = base
+    lon = np.arctan2(y, x); lat = np.arctan2(z, np.hypot(x, y) * (1 - 6.69438e-3))  # close enough for a rotation
+    d = rover - base
+    R = np.array([[-np.sin(lon), np.cos(lon), 0],
+                  [-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat)],
+                  [np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)]])
+    return R @ d
+
+
+BAD = {"ncle", "ncsa", "mndn", "mnhk", "infc", "kyte", "iana", "mnca"}  # noisy or never-fixing in validation
+
+
+def pick_pairs(h, n_max=120, spacing_km=70):
+    """Station pairs 8-25 km apart across the lower 48, spread out, both posting hourly data."""
+    a = pd.read_csv(ROOT / "ref" / "all_stations.csv")
+    a = a[(a.lat > 24.5) & (a.lat < 49.5) & (a.lon > -125) & (a.lon < -66.5)].reset_index(drop=True)
+    la, lo = np.radians(a.lat.values), np.radians(a.lon.values)
+    km = 6371 * np.hypot(la[:, None] - la[None], (lo[:, None] - lo[None]) * np.cos((la[:, None] + la[None]) / 2))
+    i, j = np.where((km > 5) & (km < 30))
+    cand = sorted([(abs(km[p, q] - 15), p, q) for p, q in zip(i, j) if p < q])
+    chosen, used = [], set()
+
+    def alive(st):
+        try:
+            urllib.request.urlopen(urllib.request.Request(f"{BUCKET}/{hour_name(st, h)}", method="HEAD"), timeout=30)
+            coord(st)
+            return True
+        except Exception:
+            return False
+
+    for _, p, q in cand:
+        if p in used or q in used or a.station[p] in BAD or a.station[q] in BAD:
+            continue
+        mid = ((a.lat[p] + a.lat[q]) / 2, (a.lon[p] + a.lon[q]) / 2)
+        if any(111 * np.hypot(mid[0] - c[4], (mid[1] - c[5]) * np.cos(np.radians(mid[0]))) < spacing_km for c in chosen):
+            continue
+        if not (alive(a.station[p]) and alive(a.station[q])):
+            used |= {p, q}
+            continue
+        chosen.append((a.station[p], a.station[q], round(km[p, q], 1), 0, *mid))
+        used |= {p, q}
+        print(f"  pair {len(chosen)}: {a.station[p]}-{a.station[q]} {km[p, q]:.1f} km", flush=True)
+        if len(chosen) >= n_max:
+            break
+    P = pd.DataFrame([c[:3] + c[4:] for c in chosen], columns=["base", "rover", "km", "lat", "lon"])
+    P.to_csv(PAIRS, index=False)
+    return P
+
+
+def merged_obs(st, hours, tag):
+    """Decompress the hourly files and join them into one RINEX 2 obs file."""
+    out = WORK / f"{st}-{tag}.o"
+    parts = []
+    try:
+        blobs = [get(f"{BUCKET}/{hour_name(st, h)}") for h in hours]
+    except Exception:
+        # older days only keep daily files; RTKLIB is then limited to the window with -ts/-te
+        days = sorted({h.date() for h in hours})
+        blobs = []
+        for d in days:
+            doy = d.timetuple().tm_yday
+            blobs.append(get(f"{BUCKET}/rinex/{d.year}/{doy:03d}/{st}/{st}{doy:03d}0.{d.year % 100:02d}d.gz", 180))
+    for b in blobs:
+        txt = hatanaka.decompress(gzip.decompress(b)).decode("ascii", "ignore")
+        k = txt.find("END OF HEADER")
+        k = txt.find("\n", k) + 1
+        parts.append(txt if not parts else txt[k:])
+    out.write_text("".join(parts), newline="\n")
+    return out
+
+
+def nav_files(h):
+    doy = h.timetuple().tm_yday
+    out = []
+    for ext in "ng":
+        p = WORK / f"brdc{doy:03d}0.{h.year % 100:02d}{ext}"
+        if not p.exists() or (datetime.now().timestamp() - p.stat().st_mtime) > 1800:
+            p.write_bytes(gzip.decompress(get(f"{BUCKET}/rinex/{h.year}/{doy:03d}/{p.name}.gz", 120)))
+        out.append(p)
+    return out
+
+
+def one(args):
+    row, hours, navs = args
+    tag = hours[-1].strftime("%Y%m%d%H")
+    try:
+        ro = merged_obs(row.rover, hours, tag)
+        bo = merged_obs(row.base, hours, tag)
+    except Exception as e:
+        return {"base": row.base, "rover": row.rover, "lat": row.lat, "lon": row.lon, "status": "no data", "err": str(e)[:60]}
+    pos = WORK / f"{row.base}-{row.rover}-{tag}.pos"
+    bx = coord(row.base)
+    t0, t1 = hours[0], hours[-1] + timedelta(hours=1)
+    win = ["-ts", t0.strftime("%Y/%m/%d"), t0.strftime("%H:%M:%S"), "-te", t1.strftime("%Y/%m/%d"), t1.strftime("%H:%M:%S")]
+    subprocess.run([str(EXE), "-k", str(WORK / "rtk.conf"), *win, "-r", *map(str, bx), "-o", str(pos),
+                    str(ro), str(bo), *map(str, navs)], capture_output=True, timeout=900,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))   # no flashing windows in the hourly job
+    ro.unlink(missing_ok=True); bo.unlink(missing_ok=True)
+    try:
+        x = pd.read_csv(pos, comment="%", sep=r"\s+", header=None, usecols=range(6), names=["d", "t", "e", "n", "u", "q"])
+    except Exception:
+        x = pd.DataFrame()
+    if x.empty:
+        return {"base": row.base, "rover": row.rover, "lat": row.lat, "lon": row.lon, "status": "no solution"}
+    t = pd.to_datetime(x.d + " " + x.t, format="%Y/%m/%d %H:%M:%S.%f")
+    # score the freshest 15 minutes: status ages fast (15 min old matches now ~85%, 2 hrs old ~60%)
+    last = t >= pd.Timestamp(hours[-1].replace(tzinfo=None)) + pd.Timedelta(minutes=45)
+    te = enu(bx, coord(row.rover))
+    herr = np.hypot(x.e - te[0], x.n - te[1])
+    good = (x.q == 1) & (herr < GOOD_CM / 100)
+    fixed = x.q == 1
+    # where fixed, how far the solution sits from the published offset (checks the truth is right)
+    off = float(np.median(herr[fixed & last])) if (fixed & last).sum() else np.nan
+    g = float(good[last].mean()) if last.sum() else np.nan
+    # trend: the 15 minutes starting 45 min earlier. In big storms a dot that just turned good after
+    # failing still fails ~36% of the time 2 hrs later, vs ~17% for steady good (rtk_trend.py).
+    h0 = pd.Timestamp(hours[-1].replace(tzinfo=None))
+    prev = (t >= h0) & (t < h0 + pd.Timedelta(minutes=15))
+    gp = float(good[prev].mean()) if prev.sum() >= 20 else np.nan
+    status = "no data" if last.sum() < 20 else ("ok" if g >= 0.8 else ("degraded" if g >= 0.5 else "failing"))
+    if status in ("ok", "degraded") and gp < 0.5:
+        status = "recovering"
+    return {"base": row.base, "rover": row.rover, "km": row.km, "lat": row.lat, "lon": row.lon,
+            "epochs": int(last.sum()), "good": g, "good_45min_before": gp, "fixed": float(fixed[last].mean()),
+            "fixed_offset_cm": off * 100, "status": status}
+
+
+# If RTK drops now, how long until it fixes again? From rtk_refix.py (10,388 cold starts, 30-s
+# GPS+GLONASS data, so absolute times are pessimistic; the change with storm level is the point).
+REFIX = [  # (lowest Kp, level, fixed within 5 min, no fix in 15 min)
+    (0, "quiet", 0.56, 0.24), (4, "unsettled", 0.43, 0.39), (5, "minor to moderate storm (G1-G2)", 0.35, 0.46),
+    (7, "strong storm (G3)", 0.29, 0.55), (8, "severe storm (G4+)", 0.25, 0.62)]
+
+
+def kp_at(h):
+    """3-hour planetary Kp covering hour h, from NOAA SWPC's last-7-days feed (None if older or feed down)."""
+    import json
+    try:
+        d = json.loads(get("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json", 30))
+    except Exception:
+        return None
+    t = h.replace(tzinfo=None).isoformat()
+    m = [x for x in d if x["time_tag"] <= t]
+    if not m or (h.replace(tzinfo=None) - datetime.fromisoformat(m[-1]["time_tag"])).total_seconds() > 3 * 3600:
+        return None
+    return float(m[-1]["Kp"]), m[-1]["time_tag"]
+
+
+if __name__ == "__main__":
+    if "--at" in sys.argv:
+        h = datetime.strptime(sys.argv[sys.argv.index("--at") + 1], "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
+    else:
+        h = latest_hour()
+    hours = [h - timedelta(hours=k) for k in (2, 1, 0)]
+    print("scoring hour", h.strftime("%Y-%m-%d %H:00 UTC"), flush=True)
+    P = pick_pairs(h) if ("--pick" in sys.argv or not PAIRS.exists()) else pd.read_csv(PAIRS)
+    (WORK / "rtk.conf").write_text(CONF)
+    for f in list(WORK.glob("*.pos")) + list(WORK.glob("*.o")):  # hourly runs: keep two days of work files
+        if datetime.now().timestamp() - f.stat().st_mtime > 2 * 86400:
+            f.unlink(missing_ok=True)
+    navs = nav_files(h)
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(one, [(r, hours, navs) for r in P.itertuples()]))
+    R = pd.DataFrame(res)
+    R["hour_utc"] = h.strftime("%Y-%m-%d %H:00")
+    # a pair failing while every other pair within 400 km is ok is more likely a station problem than the sky
+    # Only when the country is calm: in big storms an isolated red dot is often just the first to go
+    # (history: neighbors start failing within 2 hrs 18% of the time when quiet, 52% in G3+ storms).
+    bad = R.status.isin(["failing", "degraded"])
+    calm = bad.sum() <= 0.1 * R.status.isin(["ok", "recovering", "degraded", "failing"]).sum()
+    for i in (R.index[bad] if calm else []):
+        d = np.hypot((R.lat - R.lat[i]) * 111, (R.lon - R.lon[i]) * 111 * np.cos(np.radians(R.lat[i])))
+        near = R[(d > 0) & (d < 400) & R.status.isin(["ok", "recovering", "degraded", "failing"])]
+        if len(near) >= 2 and (near.status == "ok").all():
+            R.loc[i, "status"] = "station?"
+    R.to_csv(ROOT / "rtk_now.csv", index=False)
+    print(R.status.value_counts().to_dict())
+    print(R[["base", "rover", "km", "good", "fixed", "fixed_offset_cm", "status"]].round(2).to_string())
+
+    try:                       # the site: one page with the live map, your-spot verdict and outlook (my_spot.py)
+        import my_spot
+        print("wrote", my_spot.write(R, h, kp_at(h)))
+    except Exception as e:
+        print("site page failed:", e)
+    try:                       # alerts for subscribed spots (written to out/alerts/outbox.jsonl; nothing is sent yet)
+        import alerts
+        if my_spot.LAST is not None:
+            for m in alerts.run(my_spot.LAST, datetime.now(timezone.utc).replace(tzinfo=None, minute=0, second=0, microsecond=0)):
+                print("alert:", m["to"], m["kind"])
+    except Exception as e:
+        print("alerts step failed:", e)
+    try:                       # keep the hour for storm reports; write one after a Kp 7+ day
+        import storm_auto
+        k = kp_at(h)
+        done = storm_auto.run(R, h, k[0] if k else None)
+        if done:
+            print("storm report written for", done)
+    except Exception as e:
+        print("storm report step failed:", e)
+    try:                       # log extra space-weather inputs (GloTEC, 1-minute Kp) for testing later; on the PC
+        if os.environ.get("GITHUB_ACTIONS"):      # only, so the logs build up in one place
+            raise RuntimeError("skipped on GitHub Actions")
+        import sky_extra
+        print("sky_extra:", sky_extra.run())
+    except Exception as e:
+        print("sky_extra step failed:", e)
