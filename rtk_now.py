@@ -222,6 +222,10 @@ def _one(row, hours, navs):
     t = pd.to_datetime(x.d + " " + x.t, format="%Y/%m/%d %H:%M:%S.%f")
     # score the freshest 15 minutes: status ages fast (15 min old matches now ~85%, 2 hrs old ~60%)
     last = t >= pd.Timestamp(hours[-1].replace(tzinfo=None)) + pd.Timedelta(minutes=45)
+    # single (q=5) epochs mean no base data reached the solver (a file not fully posted yet), not a failed fix:
+    # leave them out so a half-posted base file reads as "no data", not "failing" (seen 2026-12-01 on idnl-p678,
+    # NOAA base + EarthScope rover)
+    last &= (x.q != 5).values
     te = (esp.te_e, esp.te_n) if esp is not None else enu(bx, coord(row.rover))
     herr = np.hypot(x.e - te[0], x.n - te[1])
     good = (x.q == 1) & (herr < GOOD_CM / 100)
