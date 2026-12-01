@@ -23,4 +23,5 @@ Copyright Aaron Patrick. Free for noncommercial use under the [PolyForm Noncomme
 research, personal projects, teaching and public-interest work are all fine. Any commercial use needs a separate
 license; ask at perilune.gps@gmail.com.
 
-Data credits: NOAA (CORS, SWPC), NASA (OMNI, DONKI), GFZ Potsdam (Kp, CC BY 4.0), US Census.
+Data credits: NOAA (CORS, SWPC), EarthScope Consortium (NSF GAGE Facility; noncommercial use), NASA (OMNI, DONKI),
+GFZ Potsdam (Kp, CC BY 4.0), US Census.

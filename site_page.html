@@ -40,6 +40,18 @@ section{padding:0 22px}
 .because{color:var(--mute);margin:8px 0 0;font-size:14.5px}
 .trust{margin:14px 0 0;font-size:13px;color:var(--faint)} .trust b{color:var(--mute);font-weight:600}
 .now2{margin:12px 0 0;font-size:14.5px;color:var(--mute)} .now2 b{color:var(--ink);font-weight:600}
+.report{margin:18px 0 0;padding:14px 14px 12px;border:1px solid var(--line);border-radius:12px;background:var(--raise)}
+.report .rq{font-size:14.5px;color:var(--ink);font-weight:600;margin:0 0 10px}
+.rbtns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.rbtns button{background:var(--pane);border:1px solid var(--line);border-radius:9px;padding:9px 10px;color:var(--ink);font-size:13.5px;cursor:pointer;text-align:left}
+.rbtns button:hover{border-color:#3a4152} .rbtns button.on{border-color:var(--sun);box-shadow:0 0 0 2px rgba(255,194,61,.16)}
+.rmore{margin:12px 0 0} .rmore summary{cursor:pointer;color:var(--sun);font-size:13.5px}
+.report label{display:block;font-size:12.5px;color:var(--mute);margin:10px 0 4px}
+.report select,.report input,.report textarea{width:100%;box-sizing:border-box;background:var(--pane);border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:8px 9px;font:inherit;font-size:14px}
+.report textarea{min-height:60px;resize:vertical}
+.rsend{margin:12px 0 0;background:var(--sun);color:#14110a;border:0;border-radius:9px;padding:9px 16px;font-weight:700;font-size:14px;cursor:pointer}
+.rnote{font-size:12.5px;color:var(--faint);margin:8px 0 0}
+
 #f{display:flex;gap:8px;margin:16px 0 0}
 #f[hidden]{display:none}
 #q{flex:1;min-width:0;background:var(--raise);border:1px solid var(--line);border-radius:9px;padding:11px 13px;outline:none;font-size:15.5px}
@@ -161,6 +173,7 @@ body.open #drawer{transform:none}
   <p class=say id=say></p>
   <p class=because id=because></p>
   <div id=extra></div>
+  <div class=report id=report hidden></div>
   <form id=f><input id=q placeholder="Your address, town or ZIP" autocomplete=street-address inputmode=search aria-label="Address, town or ZIP code"><button type=button class=btn id=me>Locate me</button></form>
   <div id=err></div>
  </section>
@@ -228,7 +241,7 @@ body.open #drawer{transform:none}
  <details class=more><summary>Privacy, sources and fine print</summary>
   <p><b>Privacy.</b> Your spot is remembered on this device only. ZIP codes, towns and counties are looked up inside this page and never leave your browser. A street address is looked up through OpenStreetMap (address search &copy; OpenStreetMap contributors). We count visits anonymously with Cloudflare Web Analytics: no cookies, nothing that identifies you.</p>
   <p><b>Limits.</b> Our test data is coarser than a real receiver's, so the test sites fail about 1 hour in 30 even on calm days; near that level we just say normal. NOAA's storm forecast often misses the timing by hours, and most solar eruption warnings fizzle.</p>
-  <p><b>Sources.</b> GPS station data, storm levels, forecasts and solar wind: NOAA. Solar eruption forecasts: NASA. Town, county and ZIP centers: US Census. Map tiles: Esri. Typeface: Atkinson Hyperlegible (Braille Institute, SIL Open Font License). Built with AI-assisted code (Claude).</p>
+  <p><b>Sources.</b> GPS station data, storm levels, forecasts and solar wind: NOAA. More western station data: EarthScope Consortium, through the NSF GAGE Facility. Solar eruption forecasts: NASA. Town, county and ZIP centers: US Census. Map tiles: Esri. Typeface: Atkinson Hyperlegible (Braille Institute, SIL Open Font License). Built with AI-assisted code (Claude).</p>
   <p><b>No guarantee.</b> Free information, not a warranty. The NOAA stations we test aren't your receiver, so always check your own equipment before relying on it for work that has to be right.</p>
  </details>
  <p class=fine style="margin-top:14px">Heliograph is a Perilune project, alongside <a href="https://acpatrick.github.io/cutline/">Cutline</a>, a map of forest clearing in Virginia. Questions, press or partnerships: <a href="mailto:perilune.gps@gmail.com">perilune.gps@gmail.com</a>.</p>
@@ -399,6 +412,64 @@ function showTodo() {   // the 'I use RTK for' choice and the advice for it
   $('uses').querySelectorAll('button').forEach(b => b.onclick = () => { USE = b.dataset.u; try { localStorage.setItem('heliograph.use', USE); } catch (e) {} showTodo(); });
   $('todo').innerHTML = TODO[USE][LASTV].map(t => `<li>${t}</li>`).join('');
 }
+// ---------- 'Is RTK working for you here?' reports: sent to a Google Form in the background, ZIP code only
+const RFORM = 'https://docs.google.com/forms/d/e/1FAIpQLScxNGCYmwLNHOHYBK-gmWrffVPkCAg-w6wPAHp_Fkt0_pzWpg/formResponse';
+const RF = {status: 'entry.571718543', when: 'entry.1889510042', zip: 'entry.573092397', src: 'entry.1126663296',
+  dist: 'entry.462480064', use: 'entry.827165243', brand: 'entry.237302917', match: 'entry.1183843761', note: 'entry.1530361001'};
+const RST = ['Fixed and holding', 'Slow to get a fix', 'Keeps losing fix', "Can't get a fix at all"];
+const RSHORT = ['Fixed and holding', 'Slow to fix', 'Keeps losing fix', 'No fix at all'];
+const RWHEN = ['Right now - In the last hour', 'Earlier today', 'Yesterday', 'Before yesterday'];
+const RSRC = ['My own base station', 'State or County Network (CORS/ VRS)', 'Paid Service (trimble, Deere, Hexagon, etc.)', 'Robot Mower Base', 'Not Sure'];
+const RSRCW = ['My own base station', 'State or county network (CORS / VRS)', 'Paid service (Trimble, Deere, Hexagon...)', 'Robot mower base', 'Not sure'];
+const RDIST = ['Under 6 mi (10km)', '6 to 18 miles (10 to 30 km)', 'Over 18 miles (30 km)', "Don't know"];
+const RDISTW = ['Under 6 miles (10 km)', '6 to 18 miles (10 to 30 km)', 'Over 18 miles (30 km)', "Don't know"];
+const RUSE = {farm: 'Farming', survey: 'Surveying', build: 'Construction', mower: 'Robot Mower', drone: 'Drone'};
+const RMATCH = ['No - it said good, but RTK failing', 'No - it said wait, but RTK working', 'Yes', 'Not sure'];
+const opt = (vals, words, blank) => (blank ? '<option value="">Choose</option>' : '') + vals.map((v, i) => `<option value="${esc(v)}">${esc(words[i])}</option>`).join('');
+function nearZip(lat, lon) {      // nearest ZIP center within ~50 km (the lists load on first use)
+  let best = null, bd = 0.45 ** 2;
+  for (const z in ZIP) { const [a, b] = ZIP[z]; const d = (a - lat) ** 2 + ((b - lon) * Math.cos(lat * Math.PI / 180)) ** 2; if (d < bd) { bd = d; best = z; } }
+  return best;
+}
+function reportBox(spot, v) {
+  const el = $('report'); el.hidden = false;
+  let last = 0; try { last = +localStorage.getItem('heliograph.reported') || 0; } catch (e) {}
+  if (Date.now() - last < 30 * 60e3) { el.innerHTML = '<p class=rq>Thanks for your report.</p><p class=rnote>You can send another in a little while.</p>'; return; }
+  let chosen = USE; try { chosen = localStorage.getItem('heliograph.use') || ''; } catch (e) { chosen = ''; }
+  el.innerHTML = `<p class=rq>Is RTK working for you here?</p>
+    <div class=rbtns>${RSHORT.map((s, i) => `<button type=button data-i=${i}>${s}</button>`).join('')}</div>
+    <div id=rnext hidden><details class=rmore><summary>Add details (optional)</summary>
+      <label for=rwhen>When</label><select id=rwhen>${opt(RWHEN, ['Right now', 'Earlier today', 'Yesterday', 'Before yesterday'])}</select>
+      <label for=rsrc>Corrections from</label><select id=rsrc>${opt(RSRC, RSRCW, 1)}</select>
+      <label for=rdist>Distance to your base</label><select id=rdist>${opt(RDIST, RDISTW, 1)}</select>
+      <label for=ruse>Used for</label><select id=ruse>${opt(Object.values(RUSE), ['Farming', 'Surveying', 'Construction', 'Robot mower', 'Drone'], 1)}</select>
+      <label for=rbrand>Receiver brand</label><input id=rbrand maxlength=60 autocomplete=off>
+      <label for=rnote>Anything else? (no names or exact addresses, please)</label><textarea id=rnote maxlength=500></textarea>
+    </details><button type=button class=rsend id=rsend>Send report</button>
+    <p class=rnote>We keep only the ZIP code, never your address or who you are.</p></div>`;
+  if (RUSE[chosen]) $('ruse').value = RUSE[chosen];
+  let pick = null;
+  el.querySelectorAll('.rbtns button').forEach(b => b.onclick = () => {
+    pick = +b.dataset.i; el.querySelectorAll('.rbtns button').forEach(x => x.classList.toggle('on', x === b)); $('rnext').hidden = false; });
+  $('rsend').onclick = async () => {
+    if (pick == null) return;
+    $('rsend').disabled = true;
+    const m = /^(\d{5})\b/.exec(spot.label || '');
+    let zip = m && m[1];
+    if (!zip) { await lists(); zip = nearZip(spot.lat, spot.lon); }
+    if (!zip) { el.innerHTML = '<p class=rq>Sorry, we couldn’t find a ZIP code near this spot.</p>'; return; }
+    const bad = pick >= 2, okNow = pick === 0;
+    const match = v === 'good' && bad ? RMATCH[0] : v === 'wait' && okNow ? RMATCH[1]
+      : (v === 'good' && !bad) || (v !== 'good' && !okNow) ? RMATCH[2] : RMATCH[3];
+    const word = {good: 'Good to go', slow: 'Expect slow fixes', wait: 'Wait if you can'}[v];
+    const p = new URLSearchParams({[RF.status]: RST[pick], [RF.when]: $('rwhen').value, [RF.zip]: zip, [RF.match]: match,
+      [RF.note]: `[page said: ${word}] ` + $('rnote').value.trim()});
+    for (const [k, id] of [['src', 'rsrc'], ['dist', 'rdist'], ['use', 'ruse'], ['brand', 'rbrand']]) { const x = $(id).value.trim(); if (x) p.set(RF[k], x); }
+    try { await fetch(RFORM, {method: 'POST', mode: 'no-cors', body: p}); } catch (e) {}
+    try { localStorage.setItem('heliograph.reported', String(Date.now())); } catch (e) {}
+    el.innerHTML = `<p class=rq>Thanks! Your report is in.</p><p class=rnote>Sent for ZIP ${zip}. Reports help show where RTK is failing during storms.</p>`;
+  };
+}
 function render(spot) {
   $('err').style.display = 'none';
   if (!spot) {     // no spot yet: the national answer, and an invitation to pick one
@@ -407,7 +478,7 @@ function render(spot) {
     $('word').textContent = natWord; $('word').style.setProperty('--c', VCOL[v]);
     $('say').textContent = v === 'good' ? 'RTK GPS should work normally for most people.' : v === 'slow' ? 'Some areas are seeing slow or dropped fixes.' : 'RTK is having trouble in many places.';
     $('because').textContent = 'Put in where you work for a local answer.';
-    $('extra').innerHTML = ''; $('todosec').hidden = true; map.removeLayer(you); return;
+    $('extra').innerHTML = ''; $('todosec').hidden = true; $('report').hidden = true; map.removeLayer(you); return;
   }
   const a = answer(spot.lat, spot.lon);
   $('place').textContent = 'in ' + spot.label; $('change').hidden = false; $('f').hidden = true;
@@ -416,7 +487,7 @@ function render(spot) {
     wait: 'RTK is likely having trouble near you. If the job can wait a few hours, it will probably go better.'}[a.v];
   $('because').textContent = a.because;
   $('extra').innerHTML = (a.now ? `<p class=now2>Now: <b>${a.now.toLowerCase()}</b> &middot; In 2 hours: <b>${a.in2.toLowerCase()}</b></p>` : '') + `<p class=trust>${a.trust}</p>`;
-  LASTV = a.v; showTodo();
+  LASTV = a.v; showTodo(); reportBox(spot, a.v);
   $('why').innerHTML = a.why.map(([k, b]) => `<div><dt>${k}</dt><dd>${b}</dd></div>`).join('');
   $('todosec').hidden = false;
   you.setLatLng([spot.lat, spot.lon]).addTo(map);
