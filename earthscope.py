@@ -23,6 +23,11 @@ STATIONS = ROOT / "ref" / "stations_es.csv"
 _TOKEN = {"v": None, "t": 0.0}
 
 
+def enabled():
+    """EarthScope is used live when the switch is on: ref/use_earthscope.flag on the PC, HELIO_ES=1 on GitHub."""
+    return (ROOT / "ref" / "use_earthscope.flag").exists() or os.environ.get("HELIO_ES") == "1"
+
+
 def token():
     if os.environ.get("ES_TOKEN"):
         return os.environ["ES_TOKEN"]
