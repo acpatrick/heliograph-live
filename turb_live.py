@@ -6,6 +6,7 @@ bins over 0.5 and 1 TECU/min and the mean 90th percentile.
     live(h) -> DataFrame station, lat, lon, o05, o1, p90 (and writes gps/out/turb_now.csv)
 Run alone to test: python gps/turb_live.py"""
 import gzip
+import os
 import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -50,14 +51,41 @@ def stations():
     return st.rename(columns={st.columns[0]: "station"})[["station", "lat", "lon"]].drop_duplicates("station")
 
 
-def station_hour(st, h):
-    """(o05, o1, p90) for one station and hour, or None."""
+def es_stations():
+    """EarthScope stations that post hourly but not at NOAA (ref/stations_es.csv, 2026-12-01), if EarthScope can be
+    reached with the user's login; otherwise none, and the map runs on NOAA's stations alone. Tested on the 77
+    storm days (rtk_roti_test.py --dense --es): no change in accuracy, but real readings in the West's gaps."""
+    f = ROOT / "ref" / "stations_es.csv"
+    on = (ROOT / "ref" / "use_earthscope.flag").exists() or os.environ.get("HELIO_ES") == "1"   # switched on together
+    if not f.exists() or not on:                                                            # with the site change
+        return pd.DataFrame(columns=["station", "lat", "lon"])
     try:
-        data = urllib.request.urlopen(f"{BUCKET}/{hour_name(st, h)}", timeout=60).read()
-        res = parse(hatanaka.decompress(gzip.decompress(data)).decode("ascii", "ignore"))
-        if res is None:
-            return None
-        t, r = roti(*res)
+        import earthscope
+        earthscope.token()
+    except Exception as e:
+        print("EarthScope skipped:", e)
+        return pd.DataFrame(columns=["station", "lat", "lon"])
+    return pd.read_csv(f)
+
+
+def station_hour(st, h, src="noaa"):
+    """(o05, o1, p90) for one station and hour, or None. EarthScope files are 15-second: thinned to 30 s like NOAA's,
+    so ROTI (over 10 samples) means the same 5 minutes."""
+    try:
+        if src == "es":
+            import earthscope
+            txt = earthscope.hourly_obs(st, h)
+            res = parse(txt) if txt else None
+            if res is None:
+                return None
+            keep = (res[0] % 30) == 0
+            t, r = roti(res[0][keep], res[1][keep])
+        else:
+            data = urllib.request.urlopen(f"{BUCKET}/{hour_name(st, h)}", timeout=60).read()
+            res = parse(hatanaka.decompress(gzip.decompress(data)).decode("ascii", "ignore"))
+            if res is None:
+                return None
+            t, r = roti(*res)
     except Exception:
         return None
     b = (t % 86400) // 900
@@ -85,9 +113,9 @@ def live(h, threads=24):
         old = pd.read_csv(f)
         if len(old) and str(old.hour_utc.iloc[0]) == h.strftime("%Y-%m-%d %H:00"):
             return old
-    st = stations()
+    st = pd.concat([stations().assign(src="noaa"), es_stations().assign(src="es")], ignore_index=True)
     with ThreadPoolExecutor(threads) as ex:
-        res = list(ex.map(lambda s: station_hour(s, h), st.station))
+        res = list(ex.map(lambda a: station_hour(a[0], h, a[1]), zip(st.station, st.src)))
     st = clean(st.assign(o05=[r[0] if r else np.nan for r in res], o1=[r[1] if r else np.nan for r in res],
                          p90=[r[2] if r else np.nan for r in res]).dropna())
     st["hour_utc"] = h.strftime("%Y-%m-%d %H:00")

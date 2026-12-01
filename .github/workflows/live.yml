@@ -1,6 +1,8 @@
 name: live map
 # Every 20 minutes: score the latest NOAA reference-station hour, rebuild the pages, push to acpatrick/heliograph.
 on:
+  schedule:
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -46,6 +48,8 @@ jobs:
           HELIO_SITE: site
           RNX2RTKP: tools/rnx2rtkp
           NASA_API_KEY: ${{ secrets.NASA_API_KEY }}
+          ES_OAUTH2__REFRESH_TOKEN: ${{ secrets.ES_REFRESH_TOKEN }}
+          HELIO_ES: "1"
           HELIO_NOPUSH: ${{ inputs.dry_run && '1' || '' }}
         run: python ci_run.py
       - name: Keep this run's results for checking

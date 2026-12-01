@@ -276,3 +276,8 @@ if __name__ == "__main__":
         print("sky_extra:", sky_extra.run())
     except Exception as e:
         print("sky_extra step failed:", e)
+    try:                       # mend the hourly record: score up to 2 missed hours from NOAA's archive (backfill.py)
+        import backfill
+        print("backfill:", backfill.run(days=3, max_hours=2))
+    except Exception as e:
+        print("backfill step failed:", e)
