@@ -40,8 +40,18 @@ def write_feed():
 def publish():
     if not (SITE / ".git").exists():
         return "no site repo yet, skipped"
-    for f in SITE.glob("*.html"):
-        f.unlink()
+    # PC publish while the cloud runs the site (cloud_live.flag, PC only; 2026-12-03): start from what is live, keep
+    # the cloud's pages, and merge the hourly record instead of replacing it. Before this, PC publishes (design
+    # promotes) overwrote data/ with the PC's stale record and dropped the cloud's hours since 2026-12-01 22 UTC.
+    cloud = (ROOT / "cloud_live.flag").exists() and not os.environ.get("HELIO_SITE")
+    if cloud:
+        f = git("fetch", "origin", "main")
+        r = git("reset", "--hard", "origin/main")
+        if f.returncode or r.returncode:
+            return "sync with the live site failed, not published: " + (f.stderr + r.stderr)[-200:]
+    else:
+        for f in SITE.glob("*.html"):
+            f.unlink()
     for f in (ROOT / "out").glob("*.html"):          # index.html is the site; rtk-now/my-spot forward to it
         shutil.copyfile(f, SITE / f.name)
     for name in ("og.png", "badge.svg", "status.json", "lookup.json"):   # preview card, embeddable badge, status for others (share.py)
@@ -61,7 +71,14 @@ def publish():
     (SITE / "data").mkdir(exist_ok=True)
     for name in ("rtk_now_history.csv", "turb_history.csv"):
         if (ROOT / name).exists():
-            shutil.copyfile(ROOT / name, SITE / "data" / name)
+            if cloud and (SITE / "data" / name).exists():
+                import pandas as pd
+                live, mine = pd.read_csv(SITE / "data" / name), pd.read_csv(ROOT / name)
+                key = ["day", "hour", "pair"] if name.startswith("rtk") else ["station", "hour_utc"]
+                pd.concat([live, mine]).drop_duplicates(key).to_csv(SITE / "data" / name, index=False)
+                shutil.copyfile(SITE / "data" / name, ROOT / name)      # the PC copy catches up too
+            else:
+                shutil.copyfile(ROOT / name, SITE / "data" / name)
     shutil.rmtree(SITE / "preview", ignore_errors=True)   # the design being worked on, if any (see my_spot.write)
     if (ROOT / "out" / "preview" / "index.html").exists():
         shutil.copytree(ROOT / "out" / "preview", SITE / "preview")
