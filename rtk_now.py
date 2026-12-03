@@ -36,6 +36,28 @@ pos2-arthres=3
 out-solformat=enu
 out-outhead=off
 """
+# Partial fixing ('par', four_sys_tune.py 2026-12-02: ~10% fewer failing hours in G1-G3 storms, like modern
+# receivers). OFF-SWITCH, default off: on only with ref/use_par.flag or HELIO_PAR=1, and only together with the
+# model trained on par labels (ref/rtk_model_par.joblib, rtk_par_relabel.py), which rtk_live.py loads then.
+PAR = {"pos1-frequency": "l1+l2+l5", "pos2-gloarmode": "off", "pos2-arfilter": "on", "pos2-minfixsats": "4",
+       "pos2-minholdsats": "5", "pos2-mindropsats": "10", "pos2-arthresmin": "1.5", "pos2-arthresmax": "5",
+       "pos2-arelmask": "20", "pos2-bdsarmode": "on"}
+
+
+def use_par():
+    return ((ROOT / "ref" / "use_par.flag").exists() or os.environ.get("HELIO_PAR") == "1")         and (ROOT / "ref" / "rtk_model_par.joblib").exists()
+
+
+def live_conf():
+    """The solver settings the live pairs run with: CONF, or CONF with PAR when the switch is on."""
+    if not use_par():
+        return CONF
+    c = CONF
+    for k, v in PAR.items():
+        c = re.sub(rf"^{k}=\S+$", f"{k}={v}", c, flags=re.M) if re.search(rf"^{k}=", c, re.M) else c + f"{k}={v}\n"
+    return c
+
+
 GOOD_CM = 10
 
 
@@ -279,7 +301,7 @@ if __name__ == "__main__":
         P = pd.concat([P, es_pairs()], ignore_index=True)
     except Exception as e:
         print("EarthScope pairs skipped:", e)
-    (WORK / "rtk.conf").write_text(CONF)
+    (WORK / "rtk.conf").write_text(live_conf())
     for f in list(WORK.glob("*.pos")) + list(WORK.glob("*.o")):  # hourly runs: keep two days of work files
         if datetime.now().timestamp() - f.stat().st_mtime > 2 * 86400:
             f.unlink(missing_ok=True)

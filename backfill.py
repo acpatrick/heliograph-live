@@ -38,7 +38,7 @@ def fill(h):
     h = h.to_pydatetime().replace(tzinfo=timezone.utc) if hasattr(h, "to_pydatetime") else h
     hours = [h - timedelta(hours=k) for k in (2, 1, 0)]
     P = pd.read_csv(rtk_now.PAIRS)
-    (rtk_now.WORK / "rtk.conf").write_text(rtk_now.CONF)
+    (rtk_now.WORK / "rtk.conf").write_text(rtk_now.live_conf())
     navs = rtk_now.nav_files(h)
     with ThreadPoolExecutor(8) as ex:
         R = pd.DataFrame(list(ex.map(rtk_now.one, [(r, hours, navs) for r in P.itertuples()])))
