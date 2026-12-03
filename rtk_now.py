@@ -10,7 +10,7 @@ Writes gps/rtk_now.csv and the page gps/out/rtk-now.html.
 Usage: python gps/rtk_now.py [--pick]     (--pick rebuilds the pair list in ref/rtk_now_pairs.csv)
        python gps/rtk_now.py --at 2026-11-25T16   (score a past hour, UTC)
 """
-import gzip, json, os, re, subprocess, sys, urllib.request
+import gzip, json, os, re, subprocess, sys, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -62,7 +62,19 @@ GOOD_CM = 10
 
 
 def get(url, timeout=60):
-    return urllib.request.urlopen(url, timeout=timeout).read()
+    """Download url. With the retry switch on (HELIO_RETRY=1 or ref/use_retry.flag; 2026-12-03, after a cloud run
+    died on one 'connection reset by peer' from NOAA's bucket), a dropped connection or timeout is tried up to 3
+    times; a real HTTP answer such as 404 (file not posted yet) is never retried."""
+    tries = 3 if (os.environ.get("HELIO_RETRY") == "1" or (ROOT / "ref" / "use_retry.flag").exists()) else 1
+    for i in range(tries):
+        try:
+            return urllib.request.urlopen(url, timeout=timeout).read()
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            if i == tries - 1:
+                raise
+            time.sleep(3 * (i + 1))
 
 
 def hour_name(st, h, ext="d"):
