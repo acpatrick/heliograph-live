@@ -131,7 +131,15 @@ def chances(R, D=None):
                 F = pd.concat([F, gf], axis=1)
                 M = joblib.load(ROOT / "ref" / "rtk_model_glotec.joblib")
                 use_g = True
-    print("chance model:", "turbulence + GloTEC" if use_g else ("turbulence" if use_t else "base"))
+    # partial-fixing switch (rtk_now.use_par, default off): the live pairs then run 'par', so the chances must come
+    # from the model trained on par labels. It was trained with GloTEC missing before May 2025, so it takes
+    # missing GloTEC columns as they are (HistGradientBoosting handles NaN).
+    from rtk_now import use_par
+    if use_par():
+        M = joblib.load(ROOT / "ref" / "rtk_model_par.joblib")
+        if use_t and not use_g:
+            F = pd.concat([F, pd.DataFrame(np.nan, index=F.index, columns=GLO)], axis=1)
+    print("chance model:", ("par " if use_par() else "") + ("turbulence + GloTEC" if use_g else ("turbulence" if use_t else "base")))
     out = {"D": D, "kp": kp, "kp_time": kp_t, "wind": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in sw.items()},
            "grid": {"lat0": LAT0, "lon0": LON0, "step": STEP, "rows": LA.shape[0], "cols": LA.shape[1]},
            "floor": round(100 * M.get("quiet_floor_0", 0.033), 1),
