@@ -79,6 +79,7 @@ def publish():
                 shutil.copyfile(SITE / "data" / name, ROOT / name)      # the PC copy catches up too
             else:
                 shutil.copyfile(ROOT / name, SITE / "data" / name)
+    split_turb(SITE / "data")
     # the design being worked on, if any (see my_spot.write). The cloud never has site_page_next.html, so before
     # 2026-12-04 every cloud run deleted the preview within 15 min. Switch HELIO_KEEP_PREVIEW=1 (default off): the
     # cloud leaves preview/ as the PC published it (preview_design.py), and only the PC adds or removes it.
@@ -94,6 +95,36 @@ def publish():
         return "pushed (dry run, not sent) " + when
     p = git("push", "--force", "origin", "main")
     return "pushed " + when if p.returncode == 0 else "push failed: " + p.stderr[-200:]
+
+
+def split_turb(data):
+    """Keep data/turb_history.csv small (2026-12-04): it grows ~14 MB a month and GitHub warns at 50 MB and refuses
+    100 MB. Months before last month move to data/turb/YYYY-MM.csv (closed months; merged and de-duplicated if a late
+    backfill adds an hour), and the live file keeps last month and this one, which is all the live job and backfill
+    touch. Replays of older storms read the month files. The PC copy follows. OFF-SWITCH, default off: on with
+    HELIO_TURB_MONTHS=1 (cloud workflow) or ref/turb_months.flag (PC)."""
+    if not (os.environ.get("HELIO_TURB_MONTHS") == "1" or (ROOT / "ref" / "turb_months.flag").exists()):
+        return
+    f = data / "turb_history.csv"
+    if not f.exists():
+        return
+    import pandas as pd
+    T = pd.read_csv(f)
+    month = T.hour_utc.astype(str).str[:7]
+    now = datetime.now(timezone.utc)
+    keep_from = f"{now.year - (now.month == 1)}-{(now.month - 2) % 12 + 1:02d}"     # last month
+    old = month < keep_from
+    if not old.any():
+        return
+    (data / "turb").mkdir(exist_ok=True)
+    for m, g in T[old].groupby(month[old]):
+        out = data / "turb" / f"{m}.csv"
+        if out.exists():
+            g = pd.concat([pd.read_csv(out), g]).drop_duplicates(["station", "hour_utc"], keep="last")
+        g.sort_values(["hour_utc", "station"]).to_csv(out, index=False)
+    T[~old].to_csv(f, index=False)
+    if (ROOT / "turb_history.csv").exists():
+        shutil.copyfile(f, ROOT / "turb_history.csv")
 
 
 def _copy_preview():

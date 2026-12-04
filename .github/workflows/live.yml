@@ -55,6 +55,8 @@ jobs:
           HELIO_RETRY: "1"
           HELIO_RESCORE: "1"
           HELIO_KEEP_PREVIEW: "1"
+          HELIO_TURB_MONTHS: "1"
+          HELIO_PROBE3: "1"
           HELIO_NOPUSH: ${{ inputs.dry_run && '1' || '' }}
         run: python ci_run.py
       - name: Keep this run's results for checking

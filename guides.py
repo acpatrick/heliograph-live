@@ -1,6 +1,6 @@
 """Guide pages (2026-11-30): plain answers to the questions people actually search, each ending in the live check.
 Written to out/guide-*.html (published with the rest; listed in the sitemap). Numbers come from our own test data
-(rtk_short.py, 41 test sites, 297 days, 30-second data, so real receivers usually do a bit better).
+(rtk_par_relabel.py --all5days: 41 test sites, 299 days, partial fixing as the live map; rtk_v2par_all5_hours.csv).
     python guides.py"""
 import html
 from pathlib import Path
@@ -53,7 +53,7 @@ comes and goes over hours. Setup trouble stays in one place, follows one machine
 """),
     "guide-solar-storms-rtk.html": (
         "Do solar storms affect RTK GPS?",
-        "Yes. What happens, how much worse it gets in a storm, and what to do about it, from 297 days of tests.",
+        "Yes. What happens, how much worse it gets in a storm, and what to do about it, from about 300 days of tests.",
         """
 <p>Yes. A big solar storm stirs up the upper atmosphere, and the ripples scramble the GPS signals on their way down. Ordinary GPS
 (a few feet of accuracy) mostly copes. RTK, which needs centimeter accuracy, struggles: fixes take longer, drop more often, or
@@ -63,11 +63,11 @@ won't hold at all.</p>
 NOAA's storm level (the Kp scale):</p>
 <table class=t><tr><th>Storm level</th><th>RTK failing</th></tr>
 <tr><td>Quiet (0 to 2)</td><td>about 4% of hours</td></tr>
-<tr><td>Unsettled (3 to 4)</td><td>about 9%</td></tr>
+<tr><td>Unsettled (3 to 4)</td><td>about 8%</td></tr>
 <tr><td>Minor to moderate storm (5 to 6)</td><td>about 16%</td></tr>
-<tr><td>Strong storm (7)</td><td>about 31%</td></tr>
+<tr><td>Strong storm (7)</td><td>about 29%</td></tr>
 <tr><td>Severe storm (8 to 9)</td><td>about 50%</td></tr></table>
-<p>Our test data is coarser than a real receiver's, so real-world numbers are usually a bit better. The pattern is the point:
+<p>These come from about 300 days of our own tests (free RTK software on NOAA reference stations), so a real receiver may do a bit better or worse. The pattern is the point:
 the stronger the storm, the more often RTK fails.</p>
 <h2>Who gets hit, and when</h2>
 <ul>
