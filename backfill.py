@@ -37,7 +37,7 @@ def fill(h):
     import turb_live
     h = h.to_pydatetime().replace(tzinfo=timezone.utc) if hasattr(h, "to_pydatetime") else h
     hours = [h - timedelta(hours=k) for k in (2, 1, 0)]
-    P = pd.read_csv(rtk_now.PAIRS)
+    P = all_pairs() if storm_auto.rescore_on() else pd.read_csv(rtk_now.PAIRS)
     (rtk_now.WORK / "rtk.conf").write_text(rtk_now.live_conf())
     navs = rtk_now.nav_files(h)
     with ThreadPoolExecutor(8) as ex:
@@ -58,7 +58,68 @@ def fill(h):
     return int(R.status.isin(["ok", "recovering", "degraded", "failing"]).sum()), len(R)
 
 
+def all_pairs():
+    """The live pair list: NOAA pairs plus the EarthScope ones (when EarthScope is on). This process imports
+    rtk_now fresh (the live run ran it as __main__), so es_pairs() also sets up its EarthScope lookups here."""
+    import rtk_now
+    return pd.concat([pd.read_csv(rtk_now.PAIRS), rtk_now.es_pairs()], ignore_index=True)
+
+
+LIVE = ["ok", "recovering", "degraded", "failing"]
+
+
+def blank_hours(lo=3, hi=6):
+    """Hours lo to hi hours older than the newest posted hour that still have blank pairs: {hour: [pair, ...]},
+    oldest first. Late stations have posted by then; the newest hours are still re-run by the live job itself.
+    The window keeps a pair whose station is down from being retried for days."""
+    import rtk_now
+    import storm_auto
+    if not storm_auto.HIST.exists():
+        return {}
+    last = pd.Timestamp(rtk_now.latest_hour().replace(tzinfo=None))
+    H = pd.read_csv(storm_auto.HIST)
+    t = pd.to_datetime(H.day) + pd.to_timedelta(H.hour, "h")
+    b = H[(H.n == 0) & (t <= last - pd.Timedelta(hours=lo)) & (t > last - pd.Timedelta(hours=hi))].assign(t=t)
+    return {k: list(g.pair) for k, g in sorted(b.groupby("t"))}
+
+
+def rescore(h, pairs):
+    """Score only the blank pairs of hour h and fill them in. Never replaces a scored pair-hour, never touches
+    the turbulence record. Returns how many were filled."""
+    import os
+    import rtk_now
+    import storm_auto
+    P = all_pairs()
+    P = P[(P.base + "-" + P.rover).isin(pairs)]
+    if P.empty:
+        return 0
+    hd = h.to_pydatetime().replace(tzinfo=timezone.utc)
+    hours = [hd - timedelta(hours=k) for k in (2, 1, 0)]
+    (rtk_now.WORK / "rtk.conf").write_text(rtk_now.live_conf())
+    navs = rtk_now.nav_files(hd)
+    with ThreadPoolExecutor(8) as ex:          # _one, not one: score this exact hour, no EarthScope hour-lag fallback
+        R = pd.DataFrame(list(ex.map(lambda r: rtk_now._one(r, hours, navs), P.itertuples())))
+    R = R[R.status.isin(LIVE) & R.good.notna()]
+    H = pd.read_csv(storm_auto.HIST)            # read again just before writing
+    hr = (H.day == hd.strftime("%Y-%m-%d")) & (H.hour == float(hd.hour))
+    filled = 0
+    for r in R.itertuples():
+        m = hr & (H.pair == f"{r.base}-{r.rover}") & H.good.isna()
+        if m.any():
+            H.loc[m, ["good", "n", "bad"]] = [r.good, 120, r.status in ("failing", "degraded")]
+            filled += int(m.sum())
+    if hr.any() and H.loc[hr, "kp"].isna().all():
+        k = rtk_now.kp_at(hd)
+        if k:
+            H.loc[hr, "kp"] = k[0]
+    tmp = storm_auto.HIST.with_suffix(".tmp")
+    H.to_csv(tmp, index=False)
+    os.replace(tmp, storm_auto.HIST)            # all or nothing: a crash mid-write never leaves half a record
+    return filled
+
+
 def run(days=3, max_hours=2):
+    import storm_auto
     gaps = missing_hours(days)
     done = []
     for t in gaps[:max_hours]:                 # oldest first, so a day's record fills in order
@@ -67,7 +128,19 @@ def run(days=3, max_hours=2):
             done.append(f"{t:%Y-%m-%d %H}:00 ({scored}/{n} pairs)")
         except Exception as e:
             done.append(f"{t:%Y-%m-%d %H}:00 failed: {type(e).__name__}: {e}")
-    return {"missing": len(gaps), "filled": done}
+    out = {"missing": len(gaps), "filled": done}
+    if storm_auto.rescore_on():                # mend blank pairs too (off-switch: storm_auto.rescore_on)
+        res = []
+        try:
+            for t, pairs in list(blank_hours().items())[:max_hours]:
+                try:
+                    res.append(f"{t:%Y-%m-%d %H}:00 {rescore(t, pairs)}/{len(pairs)} blanks filled")
+                except Exception as e:
+                    res.append(f"{t:%Y-%m-%d %H}:00 failed: {type(e).__name__}: {e}")
+        except Exception as e:
+            res.append(f"failed: {type(e).__name__}: {e}")
+        out["rescored"] = res
+    return out
 
 
 if __name__ == "__main__":

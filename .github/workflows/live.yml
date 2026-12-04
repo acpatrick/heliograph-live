@@ -1,5 +1,5 @@
 name: live map
-# Every 20 minutes (schedule re-saved 2026-12-02: GitHub had not registered it): score the latest NOAA reference-station hour, rebuild the pages, push to acpatrick/heliograph.
+# Every 15 minutes, started by cron-job.org (workflow_dispatch, dry_run=false); GitHub's own schedule below rarely fires and is only a backup. Scores the latest NOAA reference-station hour, rebuilds the pages, pushes to acpatrick/heliograph.
 on:
   schedule:
     - cron: "8,28,48 * * * *"

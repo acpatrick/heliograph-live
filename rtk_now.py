@@ -342,7 +342,10 @@ if __name__ == "__main__":
     except Exception as e:
         print("site page failed:", e)
     try:                       # alerts for subscribed spots (written to out/alerts/outbox.jsonl; nothing is sent yet)
-        import alerts
+        try:
+            import alerts      # PC only: not shipped to GitHub Actions, so the step is skipped there
+        except ImportError:
+            raise RuntimeError("not installed here, skipped")
         if my_spot.LAST is not None:
             for m in alerts.run(my_spot.LAST, datetime.now(timezone.utc).replace(tzinfo=None, minute=0, second=0, microsecond=0)):
                 print("alert:", m["to"], m["kind"])
