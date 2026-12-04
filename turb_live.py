@@ -32,7 +32,9 @@ def clean(G):
         G = G[~G.station.isin(noisy)]
     if len(G) < 3:
         return G
-    la, lo, v = G.lat.values, G.lon.values, G.o05.values
+    # as numbers: with EarthScope skipped, its empty station table turned lat/lon into objects and np.radians failed,
+    # which dropped the whole turbulence layer (12-04 dry run without the es tool)
+    la, lo, v = G.lat.to_numpy(float), G.lon.to_numpy(float), G.o05.to_numpy(float)
     d = np.hypot((la[:, None] - la) * 111, (lo[:, None] - lo) * 111 * np.cos(np.radians(la[:, None])))
     np.fill_diagonal(d, np.inf)
     near = d <= 200
@@ -51,6 +53,9 @@ def stations():
     return st.rename(columns={st.columns[0]: "station"})[["station", "lat", "lon"]].drop_duplicates("station")
 
 
+EMPTY_ES = pd.DataFrame({"station": pd.Series(dtype=str), "lat": pd.Series(dtype=float), "lon": pd.Series(dtype=float)})
+
+
 def es_stations():
     """EarthScope stations that post hourly but not at NOAA (ref/stations_es.csv, 2026-12-01), if EarthScope can be
     reached with the user's login; otherwise none, and the map runs on NOAA's stations alone. Tested on the 77
@@ -58,13 +63,13 @@ def es_stations():
     f = ROOT / "ref" / "stations_es.csv"
     on = (ROOT / "ref" / "use_earthscope.flag").exists() or os.environ.get("HELIO_ES") == "1"   # switched on together
     if not f.exists() or not on:                                                            # with the site change
-        return pd.DataFrame(columns=["station", "lat", "lon"])
+        return EMPTY_ES.copy()
     try:
         import earthscope
         earthscope.token()
     except Exception as e:
         print("EarthScope skipped:", e)
-        return pd.DataFrame(columns=["station", "lat", "lon"])
+        return EMPTY_ES.copy()
     return pd.read_csv(f)
 
 

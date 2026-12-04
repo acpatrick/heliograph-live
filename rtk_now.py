@@ -82,15 +82,27 @@ def hour_name(st, h, ext="d"):
     return f"rinex/{h.year}/{doy:03d}/{st}/{st}{doy:03d}{chr(97 + h.hour)}.{h.year % 100:02d}{ext}.gz"
 
 
+# Newest posted hour from three stations, 2 of 3 enough (2026-12-04): with mnrt alone, one station's outage held the
+# whole map an hour or more behind. OFF-SWITCH, default off: HELIO_PROBE3=1 (cloud) or ref/use_probe3.flag (PC).
+PROBES = ("mnrt", "txor", "nvca")      # Midwest, Gulf coast, Southwest
+
+
+def _posted(st, h):
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"{BUCKET}/{hour_name(st, h)}", method="HEAD"), timeout=30)
+        return True
+    except Exception:
+        return False
+
+
 def latest_hour(probe="mnrt"):
+    three = os.environ.get("HELIO_PROBE3") == "1" or (ROOT / "ref" / "use_probe3.flag").exists()
+    probes, need = (PROBES, 2) if three and probe == "mnrt" else ((probe,), 1)
     now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
     for back in range(1, 6):
         h = now - timedelta(hours=back)
-        try:
-            urllib.request.urlopen(urllib.request.Request(f"{BUCKET}/{hour_name(probe, h)}", method="HEAD"), timeout=30)
+        if sum(_posted(st, h) for st in probes) >= need:
             return h
-        except Exception:
-            pass
     raise SystemExit("no recent hourly files found")
 
 
