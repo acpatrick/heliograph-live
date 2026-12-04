@@ -31,6 +31,14 @@ FORECAST = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forec
 # Same table as rtk_now.REFIX (rtk_refix.py, 10,388 cold starts): lowest Kp, level, back within 5 min, no fix in 15 min
 REFIX = [(0, "quiet", 0.56, 0.24), (4, "unsettled", 0.43, 0.39), (5, "minor to moderate storm", 0.35, 0.46),
          (7, "strong storm", 0.29, 0.55), (8, "severe storm", 0.25, 0.62)]
+# Re-fix table from the live solver settings (rtk_refix.py --par, 10,356 cold starts, 2026-12-04). OFF-SWITCH,
+# default off: on with ref/use_refix_par.flag or HELIO_REFIX_PAR=1, and only while the live map runs par.
+REFIX_PAR = [(0, "quiet", 0.68, 0.17), (4, "unsettled", 0.55, 0.30), (5, "minor to moderate storm", 0.46, 0.38),
+             (7, "strong storm", 0.37, 0.46), (8, "severe storm", 0.35, 0.53)]
+if (((ROOT / "ref" / "use_refix_par.flag").exists() or os.environ.get("HELIO_REFIX_PAR") == "1")
+        and ((ROOT / "ref" / "use_par.flag").exists() or os.environ.get("HELIO_PAR") == "1")
+        and (ROOT / "ref" / "rtk_model_par.joblib").exists()):
+    REFIX = REFIX_PAR
 LOWER48 = lambda la, lo: la.between(24, 50) & lo.between(-125, -66)
 
 
