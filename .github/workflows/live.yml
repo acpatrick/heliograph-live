@@ -53,6 +53,8 @@ jobs:
           HELIO_GLOTEC: "1"
           HELIO_PAR: "1"
           HELIO_RETRY: "1"
+          HELIO_RESCORE: "1"
+          HELIO_KEEP_PREVIEW: "1"
           HELIO_NOPUSH: ${{ inputs.dry_run && '1' || '' }}
         run: python ci_run.py
       - name: Keep this run's results for checking
