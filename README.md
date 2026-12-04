@@ -1,7 +1,7 @@
 # Heliograph (live map code)
 
 The code that runs **[Heliograph](https://acpatrick.github.io/heliograph/)**, a free live map of whether RTK GPS
-is working during solar storms. Every 20 minutes a GitHub Actions job here:
+is working during solar storms. Every 15 minutes a GitHub Actions job here:
 
 1. downloads the latest hour of NOAA CORS reference-station data (public, from NOAA's AWS bucket);
 2. runs real RTK between pairs of stations with RTKLIB to see where fixes are failing;
@@ -31,7 +31,7 @@ In the order a run uses them:
 | `storm_index.py` | The "Past storms" page listing every report. |
 | `share.py` | The link preview image, the status badge and `status.json`. |
 | `guides.py` | The guide pages (plain answers to common questions, each ending in the live check). |
-| `backfill.py` | Fills hours the record missed (a skipped run), scoring them later exactly as they would have been live. |
+| `backfill.py` | Mends the record: fills hours a skipped run missed, and pairs left blank because a station posted its file late, scoring them later exactly as they would have been live. |
 | `batch.py` | The turbulence math (reading station files, ROTI per satellite), used by `turb_live.py`. It began as the overnight batch that made the training data. |
 | `publish.py` | Pushes the finished pages to the site repo. Only pages go out, never code or data. |
 

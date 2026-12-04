@@ -79,9 +79,11 @@ def publish():
                 shutil.copyfile(SITE / "data" / name, ROOT / name)      # the PC copy catches up too
             else:
                 shutil.copyfile(ROOT / name, SITE / "data" / name)
-    shutil.rmtree(SITE / "preview", ignore_errors=True)   # the design being worked on, if any (see my_spot.write)
-    if (ROOT / "out" / "preview" / "index.html").exists():
-        shutil.copytree(ROOT / "out" / "preview", SITE / "preview")
+    # the design being worked on, if any (see my_spot.write). The cloud never has site_page_next.html, so before
+    # 2026-12-04 every cloud run deleted the preview within 15 min. Switch HELIO_KEEP_PREVIEW=1 (default off): the
+    # cloud leaves preview/ as the PC published it (preview_design.py), and only the PC adds or removes it.
+    if not (os.environ.get("HELIO_SITE") and os.environ.get("HELIO_KEEP_PREVIEW") == "1"):
+        _copy_preview()
     (SITE / ".nojekyll").touch()
     git("add", "-A")
     when = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -92,6 +94,35 @@ def publish():
         return "pushed (dry run, not sent) " + when
     p = git("push", "--force", "origin", "main")
     return "pushed " + when if p.returncode == 0 else "push failed: " + p.stderr[-200:]
+
+
+def _copy_preview():
+    shutil.rmtree(SITE / "preview", ignore_errors=True)
+    if (ROOT / "out" / "preview" / "index.html").exists():
+        shutil.copytree(ROOT / "out" / "preview", SITE / "preview")
+
+
+def publish_preview():
+    """PC only (preview_design.py, promote_design.py; 2026-12-04): put out/preview/ on the live site as /preview/,
+    or take it down if there's none, changing nothing else. Starts from what is live, so the cloud's pages and
+    hourly record go back up exactly as they were."""
+    if not (SITE / ".git").exists():
+        return "no site repo, skipped"
+    f = git("fetch", "origin", "main")
+    r = git("reset", "--hard", "origin/main")
+    if f.returncode or r.returncode:
+        return "sync with the live site failed, not published: " + (f.stderr + r.stderr)[-200:]
+    _copy_preview()
+    git("add", "-A")
+    if not git("status", "--porcelain").stdout.strip():
+        return "preview already as it should be, nothing to push"
+    c = git("commit", "--amend", "--no-edit")
+    if c.returncode:
+        return "commit failed: " + (c.stderr or c.stdout)[-200:]
+    if os.environ.get("HELIO_NOPUSH"):
+        return "preview committed (dry run, not sent)"
+    p = git("push", "--force", "origin", "main")
+    return "preview pushed" if p.returncode == 0 else "push failed: " + p.stderr[-200:]
 
 
 if __name__ == "__main__":

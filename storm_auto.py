@@ -19,6 +19,14 @@ TURB = ROOT / "turb_history.csv"
 BIG_KP = 7.0
 
 
+def rescore_on():
+    """Mending switch (2026-12-04), default off: ref/use_rescore.flag or HELIO_RESCORE=1. When on, a re-run of an
+    hour never blanks a pair that was already scored (record below), and backfill.py re-scores pairs left blank
+    because their files posted after the hour's last run (~16% of pair-hours, mostly late-posting stations)."""
+    import os
+    return (ROOT / "ref" / "use_rescore.flag").exists() or os.environ.get("HELIO_RESCORE") == "1"
+
+
 def record(R, h, kp):
     """Add hour h's results (R from rtk_now) to the history, replacing that hour if it's already there."""
     day, hour = h.strftime("%Y-%m-%d"), h.hour
@@ -27,7 +35,16 @@ def record(R, h, kp):
                          "kp": kp, "bad": R.status.isin(["failing", "degraded"])})
     if HIST.exists():
         old = pd.read_csv(HIST)
-        old = old[~((old.day == day) & (old.hour == float(hour)))]
+        same = (old.day == day) & (old.hour == float(hour))
+        if rescore_on() and same.any():
+            # an earlier run scored a pair this run couldn't (a dropped download): keep the scored row
+            prev = old[same]
+            keep = prev[prev.good.notna() & prev.pair.isin(rows.pair[rows.good.isna()])]
+            if len(keep):
+                rows = pd.concat([rows[~rows.pair.isin(keep.pair)], keep], ignore_index=True)
+            if pd.isna(kp) and prev.kp.notna().any():
+                rows["kp"] = prev.kp.dropna().iloc[0]
+        old = old[~same]
         rows = pd.concat([old, rows], ignore_index=True)
     rows.to_csv(HIST, index=False)
     t = ROOT / "out" / "turb_now.csv"
