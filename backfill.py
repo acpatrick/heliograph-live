@@ -67,11 +67,26 @@ def all_pairs():
 
 LIVE = ["ok", "recovering", "degraded", "failing"]
 
+# Ages (hours behind the newest posted hour) at which a blank pair is tried again (2026-12-06). The 3-6 h window
+# gave up too early: some stations post in batches ~5 h late (mimk, msky, mima and other Michigan ones) and a hole
+# in a station's hourly files only comes back with NOAA's daily file after midnight UTC. Cloud logs 12-05/06 said
+# "0/N blanks filled" every hour, while the same pairs scored fine ~10 h later. Each 15-minute run takes one age by
+# its quarter-hour (:00 -> 4 h, :15 -> 8 h, :30 -> 14 h, :45 -> 30 h), so a run's cost stays about one hour of
+# rescoring and every hour gets four tries over a day and a bit. OFF-SWITCH, default off: HELIO_RESCORE_AGES=1
+# (cloud) or ref/use_rescore_ages.flag (PC); off keeps the 3-6 h window.
+AGES = (4, 8, 14, 30)
 
-def blank_hours(lo=3, hi=6):
+
+def ages_on():
+    import os
+    return os.environ.get("HELIO_RESCORE_AGES") == "1" or (ROOT / "ref" / "use_rescore_ages.flag").exists()
+
+
+def blank_hours(lo=3, hi=6, age=None):
     """Hours lo to hi hours older than the newest posted hour that still have blank pairs: {hour: [pair, ...]},
-    oldest first. Late stations have posted by then; the newest hours are still re-run by the live job itself.
-    The window keeps a pair whose station is down from being retried for days."""
+    oldest first (or, with age, just the hour that many hours older). Late stations have posted by then; the
+    newest hours are still re-run by the live job itself. The window keeps a pair whose station is down from
+    being retried for days."""
     import rtk_now
     import storm_auto
     if not storm_auto.HIST.exists():
@@ -79,7 +94,11 @@ def blank_hours(lo=3, hi=6):
     last = pd.Timestamp(rtk_now.latest_hour().replace(tzinfo=None))
     H = pd.read_csv(storm_auto.HIST)
     t = pd.to_datetime(H.day) + pd.to_timedelta(H.hour, "h")
-    b = H[(H.n == 0) & (t <= last - pd.Timedelta(hours=lo)) & (t > last - pd.Timedelta(hours=hi))].assign(t=t)
+    if age is not None:
+        sel = t == last - pd.Timedelta(hours=age)
+    else:
+        sel = (t <= last - pd.Timedelta(hours=lo)) & (t > last - pd.Timedelta(hours=hi))
+    b = H.assign(t=t)[(H.n == 0) & sel]        # assign before filtering: on an empty frame assign adds every row
     return {k: list(g.pair) for k, g in sorted(b.groupby("t"))}
 
 
@@ -99,6 +118,8 @@ def rescore(h, pairs):
     navs = rtk_now.nav_files(hd)
     with ThreadPoolExecutor(8) as ex:          # _one, not one: score this exact hour, no EarthScope hour-lag fallback
         R = pd.DataFrame(list(ex.map(lambda r: rtk_now._one(r, hours, navs), P.itertuples())))
+    if "good" not in R:                        # every pair came back "no data": no good column (was AttributeError)
+        return 0
     R = R[R.status.isin(LIVE) & R.good.notna()]
     H = pd.read_csv(storm_auto.HIST)            # read again just before writing
     hr = (H.day == hd.strftime("%Y-%m-%d")) & (H.hour == float(hd.hour))
@@ -132,7 +153,11 @@ def run(days=3, max_hours=2):
     if storm_auto.rescore_on():                # mend blank pairs too (off-switch: storm_auto.rescore_on)
         res = []
         try:
-            for t, pairs in list(blank_hours().items())[:max_hours]:
+            if ages_on():
+                todo = list(blank_hours(age=AGES[datetime.now(timezone.utc).minute // 15]).items())
+            else:
+                todo = list(blank_hours().items())[:max_hours]
+            for t, pairs in todo:
                 try:
                     res.append(f"{t:%Y-%m-%d %H}:00 {rescore(t, pairs)}/{len(pairs)} blanks filled")
                 except Exception as e:
