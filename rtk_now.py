@@ -61,6 +61,18 @@ def live_conf():
 GOOD_CM = 10
 
 
+def resolve_on():
+    """Stuck-solve retry (2026-12-06). The Linux build of rnx2rtkp the cloud runs sometimes jumps hundreds of metres
+    early in the 3-hour window and then rejects every satellite to the end ("not enough double-differenced
+    residual, n=0"), so a pair with good files shows "no data". The Windows build solves the same files fine
+    (ded2-demi 12-06 11-14 UTC: Linux stops at 11:05, Windows 30/30 fixed in the last 15 min). Not the optimizer
+    or NFREQ; removing any one of several GLONASS ephemerides also avoids it, so it is numerical, not a bad record.
+    When the solution never reaches the scored last 15 minutes, solve again starting 15 (then 30) minutes later:
+    the score only uses the last 15 minutes, and a later start avoids the stuck state (Linux 11:15 start: 30/30).
+    OFF-SWITCH, default off: HELIO_RESOLVE=1 (cloud) or ref/use_resolve.flag (PC)."""
+    return os.environ.get("HELIO_RESOLVE") == "1" or (ROOT / "ref" / "use_resolve.flag").exists()
+
+
 def get(url, timeout=60):
     """Download url. With the retry switch on (HELIO_RETRY=1 or ref/use_retry.flag; 2026-12-03, after a cloud run
     died on one 'connection reset by peer' from NOAA's bucket), a dropped connection or timeout is tried up to 3
@@ -253,16 +265,28 @@ def _one(row, hours, navs):
     pos = WORK / f"{row.base}-{row.rover}-{tag}.pos"
     esp = ES_INFO.get((row.base, row.rover))
     bx = np.array([esp.base_x, esp.base_y, esp.base_z]) if esp is not None else coord(row.base)
-    t0, t1 = hours[0], hours[-1] + timedelta(hours=1)
-    win = ["-ts", t0.strftime("%Y/%m/%d"), t0.strftime("%H:%M:%S"), "-te", t1.strftime("%Y/%m/%d"), t1.strftime("%H:%M:%S")]
-    subprocess.run([str(EXE), "-k", str(WORK / "rtk.conf"), *win, "-r", *map(str, bx), "-o", str(pos),
-                    str(ro), str(bo), *map(str, navs)], capture_output=True, timeout=900,
-                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))   # no flashing windows in the hourly job
+    t1 = hours[-1] + timedelta(hours=1)
+
+    def solve(t0):
+        win = ["-ts", t0.strftime("%Y/%m/%d"), t0.strftime("%H:%M:%S"), "-te", t1.strftime("%Y/%m/%d"), t1.strftime("%H:%M:%S")]
+        pos.unlink(missing_ok=True)
+        subprocess.run([str(EXE), "-k", str(WORK / "rtk.conf"), *win, "-r", *map(str, bx), "-o", str(pos),
+                        str(ro), str(bo), *map(str, navs)], capture_output=True, timeout=900,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))   # no flashing windows in the hourly job
+        try:
+            return pd.read_csv(pos, comment="%", sep=r"\s+", header=None, usecols=range(6), names=["d", "t", "e", "n", "u", "q"])
+        except Exception:
+            return pd.DataFrame()
+
+    x = solve(hours[0])
+    restart = 0
+    if resolve_on():
+        for k in (15, 30):                     # stuck solve (see resolve_on): start 15, then 30 min later
+            if not x.empty and pd.Timestamp(f"{x.d.iloc[-1]} {x.t.iloc[-1]}") >= pd.Timestamp(
+                    hours[-1].replace(tzinfo=None)) + pd.Timedelta(minutes=45):
+                break                          # the solution reaches the scored last 15 minutes
+            x, restart = solve(hours[0] + timedelta(minutes=k)), k
     ro.unlink(missing_ok=True); bo.unlink(missing_ok=True)
-    try:
-        x = pd.read_csv(pos, comment="%", sep=r"\s+", header=None, usecols=range(6), names=["d", "t", "e", "n", "u", "q"])
-    except Exception:
-        x = pd.DataFrame()
     if x.empty:
         return {"base": row.base, "rover": row.rover, "lat": row.lat, "lon": row.lon, "status": "no solution"}
     t = pd.to_datetime(x.d + " " + x.t, format="%Y/%m/%d %H:%M:%S.%f")
@@ -289,7 +313,7 @@ def _one(row, hours, navs):
         status = "recovering"
     return {"base": row.base, "rover": row.rover, "km": row.km, "lat": row.lat, "lon": row.lon,
             "epochs": int(last.sum()), "good": g, "good_45min_before": gp, "fixed": float(fixed[last].mean()),
-            "fixed_offset_cm": off * 100, "status": status}
+            "fixed_offset_cm": off * 100, "status": status, **({"restart": restart} if restart else {})}
 
 
 # If RTK drops now, how long until it fixes again? From rtk_refix.py (10,388 cold starts, 30-s
