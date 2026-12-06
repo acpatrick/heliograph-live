@@ -104,22 +104,24 @@ def blank_hours(lo=3, hi=6, age=None):
 
 def rescore(h, pairs):
     """Score only the blank pairs of hour h and fill them in. Never replaces a scored pair-hour, never touches
-    the turbulence record. Returns how many were filled."""
+    the turbulence record. Returns how many were filled and why the others were not."""
     import os
     import rtk_now
     import storm_auto
     P = all_pairs()
     P = P[(P.base + "-" + P.rover).isin(pairs)]
     if P.empty:
-        return 0
+        return 0, "not in the pair list"
     hd = h.to_pydatetime().replace(tzinfo=timezone.utc)
     hours = [hd - timedelta(hours=k) for k in (2, 1, 0)]
     (rtk_now.WORK / "rtk.conf").write_text(rtk_now.live_conf())
     navs = rtk_now.nav_files(hd)
     with ThreadPoolExecutor(8) as ex:          # _one, not one: score this exact hour, no EarthScope hour-lag fallback
         R = pd.DataFrame(list(ex.map(lambda r: rtk_now._one(r, hours, navs), P.itertuples())))
+    why = "; ".join(f"{r.base}-{r.rover} {r.status}" + (f" ({r.err})" if isinstance(getattr(r, "err", None), str) else "")
+                    for r in R.itertuples() if r.status not in LIVE)      # logged, so a cloud 0/N can be read
     if "good" not in R:                        # every pair came back "no data": no good column (was AttributeError)
-        return 0
+        return 0, why
     R = R[R.status.isin(LIVE) & R.good.notna()]
     H = pd.read_csv(storm_auto.HIST)            # read again just before writing
     hr = (H.day == hd.strftime("%Y-%m-%d")) & (H.hour == float(hd.hour))
@@ -136,7 +138,7 @@ def rescore(h, pairs):
     tmp = storm_auto.HIST.with_suffix(".tmp")
     H.to_csv(tmp, index=False)
     os.replace(tmp, storm_auto.HIST)            # all or nothing: a crash mid-write never leaves half a record
-    return filled
+    return filled, why
 
 
 def run(days=3, max_hours=2):
@@ -159,7 +161,8 @@ def run(days=3, max_hours=2):
                 todo = list(blank_hours().items())[:max_hours]
             for t, pairs in todo:
                 try:
-                    res.append(f"{t:%Y-%m-%d %H}:00 {rescore(t, pairs)}/{len(pairs)} blanks filled")
+                    k, why = rescore(t, pairs)
+                    res.append(f"{t:%Y-%m-%d %H}:00 {k}/{len(pairs)} blanks filled" + (f" [{why}]" if why else ""))
                 except Exception as e:
                     res.append(f"{t:%Y-%m-%d %H}:00 failed: {type(e).__name__}: {e}")
         except Exception as e:
