@@ -112,7 +112,7 @@ def _safe_heartbeat(R, h, chance):
         return {"error": str(e)[:200]}
 
 
-def write(R, h, kp_now=None, chance=None):
+def write(R, h, kp_now=None, chance=None, gps=None):
     kp = kp_now[0] if kp_now else None
     word, bad, n = national(R, kp)
     t0 = h + timedelta(minutes=45)
@@ -122,6 +122,7 @@ def write(R, h, kp_now=None, chance=None):
         "status": word.lower(), "test_sites_with_trouble": bad, "test_sites_reporting": n,
         "storm_level_kp": kp, "as_of_utc": t0.strftime("%Y-%m-%dT%H:%MZ"), "url": SITE,
         "about": "Heliograph: RTK GPS reliability from NOAA reference stations. Free information, not a guarantee.",
-        **({"health": _safe_heartbeat(R, h, chance)} if heartbeat_on() else {})}, indent=1), encoding="utf-8")
+        **({"health": _safe_heartbeat(R, h, chance)} if heartbeat_on() else {}),
+        **({"gps_satellites": gps} if gps is not None else {})}, indent=1), encoding="utf-8")   # gpssats.py, if on
     card(word, bad, n, kp, t0.strftime("%b %d, %H:%M UTC"))
     return word

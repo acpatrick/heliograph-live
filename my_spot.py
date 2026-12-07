@@ -177,6 +177,13 @@ def write(R, h, kp_now=None):
             data["score"] = scorecard.summary()
     except Exception as e:
         print("scorecard failed:", e)
+    gps = None
+    try:   # GPS satellite outage notices (gpssats.py, 2026-12-07; switch HELIO_NANU / ref/nanu.flag, default off)
+        import gpssats
+        if gpssats.on():
+            gps = data["gps"] = gpssats.status()       # None if NAVCEN and CelesTrak both fail: the page leaves it out
+    except Exception as e:
+        print("GPS satellite notices failed:", e)
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
     # Speed (2026-11-30): the town and ZIP lists (1.6 MB) live in lookup.json, fetched only when someone searches and
@@ -205,7 +212,7 @@ def write(R, h, kp_now=None):
         (out / old).write_text(REDIRECT, encoding="utf-8")
     try:                       # preview card, status badge and status.json for others to share and embed (share.py)
         import share
-        share.write(R, h, kp_now, chance=c)
+        share.write(R, h, kp_now, chance=c, gps=gps)
     except Exception as e:
         print("share files failed:", e)
     return out / "index.html"
