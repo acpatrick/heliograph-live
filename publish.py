@@ -69,12 +69,14 @@ def publish():
     # the hourly record (storm reports read it) travels with the site, so a fresh GitHub Actions machine or the
     # PC backup can pick up where the last run stopped (2026-12-01); derived numbers only, fine to be public
     (SITE / "data").mkdir(exist_ok=True)
-    for name in ("rtk_now_history.csv", "turb_history.csv"):
+    # pred_history.csv: the scorecard's record (scorecard.py, 2026-12-07); only while its switch is on
+    import scorecard
+    for name in ("rtk_now_history.csv", "turb_history.csv") + (("pred_history.csv",) if scorecard.on() else ()):
         if (ROOT / name).exists():
             if cloud and (SITE / "data" / name).exists():
                 import pandas as pd
                 live, mine = pd.read_csv(SITE / "data" / name), pd.read_csv(ROOT / name)
-                key = ["day", "hour", "pair"] if name.startswith("rtk") else ["station", "hour_utc"]
+                key = {"rtk": ["day", "hour", "pair"], "tur": ["station", "hour_utc"], "pre": ["made", "pair"]}[name[:3]]
                 pd.concat([live, mine]).drop_duplicates(key).to_csv(SITE / "data" / name, index=False)
                 shutil.copyfile(SITE / "data" / name, ROOT / name)      # the PC copy catches up too
             else:
@@ -85,6 +87,7 @@ def publish():
     # cloud leaves preview/ as the PC published it (preview_design.py), and only the PC adds or removes it.
     if not (os.environ.get("HELIO_SITE") and os.environ.get("HELIO_KEEP_PREVIEW") == "1"):
         _copy_preview()
+    add_icon()
     (SITE / ".nojekyll").touch()
     git("add", "-A")
     when = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -125,6 +128,22 @@ def split_turb(data):
     T[~old].to_csv(f, index=False)
     if (ROOT / "turb_history.csv").exists():
         shutil.copyfile(f, ROOT / "turb_history.csv")
+
+
+ICON = '<link rel="icon" href="/heliograph/favicon.svg" type="image/svg+xml">'
+
+
+def add_icon():
+    """Tab icon (site_extra/favicon.svg) on every page, old storm pages and the preview included (2026-12-07; before
+    it browsers asked for /favicon.ico at the domain root and got a 404). Absolute path, so 404.html works at any
+    address. Switch HELIO_ICON=1 or ref/icon.flag, default off. Pages without <head> (forwarders, the Google check
+    file) are left alone."""
+    if not (os.environ.get("HELIO_ICON") == "1" or (ROOT / "ref" / "icon.flag").exists()):
+        return
+    for f in list(SITE.glob("*.html")) + list(SITE.glob("preview/*.html")):
+        t = f.read_text(encoding="utf-8")
+        if "<head>" in t and 'rel="icon"' not in t:
+            f.write_text(t.replace("<head>", "<head>" + ICON, 1), encoding="utf-8")
 
 
 def _copy_preview():

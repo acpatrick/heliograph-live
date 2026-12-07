@@ -30,6 +30,7 @@ In the order a run uses them:
 | `storm_report.py` | A storm's report page: where and for how long RTK failed, from the hourly record. |
 | `storm_index.py` | The "Past storms" page listing every report. |
 | `share.py` | The link preview image, the status badge and `status.json`. |
+| `scorecard.py` | The public scorecard: logs the chance the page showed at each test site, then scores it against what happened there 2 and 4 hours later. |
 | `guides.py` | The guide pages (plain answers to common questions, each ending in the live check). |
 | `backfill.py` | Mends the record: fills hours a skipped run missed, and pairs left blank because a station posted its file late, scoring them later exactly as they would have been live. |
 | `batch.py` | The turbulence math (reading station files, ROTI per satellite), used by `turb_live.py`. It began as the overnight batch that made the training data. |

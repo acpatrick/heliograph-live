@@ -65,7 +65,54 @@ def card(word, bad, n, kp, when):
     im.save(OUT / "og.png", "PNG", optimize=True)
 
 
-def write(R, h, kp_now=None):
+def heartbeat_on():
+    import os
+    return os.environ.get("HELIO_HEARTBEAT") == "1" or (ROOT / "ref" / "heartbeat.flag").exists()
+
+
+def heartbeat(R, h, chance=None):
+    """How the run that built the page went (2026-12-07), for smoke_test.py, /sites and anyone checking the map is
+    alive: when it ran, how many test pairs it scored, which chance model it used (base = the turbulence step
+    failed), and the share of blank pair-hours in the record over the 24 hours ending 4 hours before this data hour
+    (late files are mended by then; backfill.py keeps trying until 30 h). Switch HELIO_HEARTBEAT=1 or
+    ref/heartbeat.flag, default off: without it status.json is as before."""
+    from datetime import datetime, timezone
+    import pandas as pd
+    st = R.status.value_counts().to_dict()
+    out = {"run_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "data_hour_utc": h.strftime("%Y-%m-%dT%H:%MZ"),
+           "pairs_total": int(len(R)), "pairs_scored": int(R.good.notna().sum()),
+           "pairs_by_status": {str(k): int(v) for k, v in sorted(st.items())}}
+    if chance is not None:
+        try:
+            from rtk_now import use_par
+            par = "par " if use_par() else ""
+        except Exception:
+            par = ""
+        out["chance_model"] = par + ("turbulence + GloTEC" if chance.get("glotec") else "turbulence" if chance.get("turb") else "base")
+        out["turbulence_stations"] = len(chance["turb"]) if chance.get("turb") else 0
+    else:
+        out["chance_model"] = "none (chance step failed)"
+    f = ROOT / "rtk_now_history.csv"
+    if f.exists():
+        H = pd.read_csv(f, usecols=["day", "hour", "good"])
+        t = pd.to_datetime(H.day) + pd.to_timedelta(H.hour.astype(float), unit="h")
+        end = pd.Timestamp(h.replace(tzinfo=None)) - pd.Timedelta(hours=4)
+        k = (t >= end - pd.Timedelta(hours=24)) & (t < end)
+        out["record_24h"] = {"from_utc": (end - pd.Timedelta(hours=24)).strftime("%Y-%m-%dT%H:%MZ"),
+                             "to_utc": end.strftime("%Y-%m-%dT%H:%MZ"), "hours_present": int(t[k].nunique()),
+                             "pair_hours": int(k.sum()),
+                             "blank_share": round(float(H.good[k].isna().mean()), 3) if k.any() else None}
+    return out
+
+
+def _safe_heartbeat(R, h, chance):
+    try:
+        return heartbeat(R, h, chance)
+    except Exception as e:                      # never costs the page its status.json
+        return {"error": str(e)[:200]}
+
+
+def write(R, h, kp_now=None, chance=None):
     kp = kp_now[0] if kp_now else None
     word, bad, n = national(R, kp)
     t0 = h + timedelta(minutes=45)
@@ -74,6 +121,7 @@ def write(R, h, kp_now=None):
     (OUT / "status.json").write_text(json.dumps({
         "status": word.lower(), "test_sites_with_trouble": bad, "test_sites_reporting": n,
         "storm_level_kp": kp, "as_of_utc": t0.strftime("%Y-%m-%dT%H:%MZ"), "url": SITE,
-        "about": "Heliograph: RTK GPS reliability from NOAA reference stations. Free information, not a guarantee."}, indent=1), encoding="utf-8")
+        "about": "Heliograph: RTK GPS reliability from NOAA reference stations. Free information, not a guarantee.",
+        **({"health": _safe_heartbeat(R, h, chance)} if heartbeat_on() else {})}, indent=1), encoding="utf-8")
     card(word, bad, n, kp, t0.strftime("%b %d, %H:%M UTC"))
     return word

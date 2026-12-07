@@ -156,6 +156,7 @@ def write(R, h, kp_now=None):
             "colors": {k: v[0] for k, v in usmap.STATUS.items()}, "names": {k: v[1] for k, v in usmap.STATUS.items()},
             "zips": ";".join(f"{a}:{b:.2f},{c:.2f}" for a, b, c in z.itertuples(index=False)),
             "places": ";".join(f"{n}|{s}|{a}|{b}" for n, s, a, b in pl.itertuples(index=False)), "turb": None}
+    c = None
     try:   # the tested chance (rtk_model.py) on a 25 km grid; the page falls back to the plain rules without it
         import base64
         import rtk_live
@@ -168,6 +169,14 @@ def write(R, h, kp_now=None):
         data["turb"] = turbulence(c)
     except Exception as e:
         print("chance grid or turbulence failed:", e)
+    try:   # public scorecard (scorecard.py, 2026-12-07; switch HELIO_SCORECARD / ref/scorecard.flag, default off)
+        import scorecard
+        if scorecard.on():
+            if c is not None:
+                print("scorecard: logged", scorecard.log(c, R, h), "pairs")
+            data["score"] = scorecard.summary()
+    except Exception as e:
+        print("scorecard failed:", e)
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
     # Speed (2026-11-30): the town and ZIP lists (1.6 MB) live in lookup.json, fetched only when someone searches and
@@ -196,7 +205,7 @@ def write(R, h, kp_now=None):
         (out / old).write_text(REDIRECT, encoding="utf-8")
     try:                       # preview card, status badge and status.json for others to share and embed (share.py)
         import share
-        share.write(R, h, kp_now)
+        share.write(R, h, kp_now, chance=c)
     except Exception as e:
         print("share files failed:", e)
     return out / "index.html"
