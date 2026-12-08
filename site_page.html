@@ -1,6 +1,8 @@
 <!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1"><meta name=color-scheme content=dark>
-<meta http-equiv=refresh content=1800>
+<script>/* reload every 30 min for fresh numbers. Was <meta http-equiv=refresh content=1800>, which Google reads as a
+redirect from the page to itself: Search Console "Redirect error", 2026-12-07. A script reload isn't a redirect. */
+setTimeout(() => location.reload(), 18e5)</script>
 <title>Heliograph: Will RTK GPS work today?</title><link rel=alternate type="application/rss+xml" title="Heliograph storm reports" href="feed.xml">
 <meta name=description content="Is RTK GPS working right now where you farm, survey, build, fly a drone or run a robot mower? A free live check from NOAA's reference stations, with a 2-day solar storm outlook. No account.">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Heliograph"><meta property="og:title" content="Is RTK GPS working right now?">
@@ -39,6 +41,7 @@ section{padding:0 22px}
 .say{font-size:16.5px;margin:12px 0 0;color:var(--ink)}
 .because{color:var(--mute);margin:8px 0 0;font-size:14.5px}
 .trust{margin:14px 0 0;font-size:13px;color:var(--faint)} .trust b{color:var(--mute);font-weight:600}
+.sats{margin:10px 0 0;font-size:13px;color:var(--faint)} .sats b{color:var(--mute);font-weight:600}
 .now2{margin:12px 0 0;font-size:14.5px;color:var(--mute)} .now2 b{color:var(--ink);font-weight:600}
 .report{margin:18px 0 0;padding:14px 14px 12px;border:1px solid var(--line);border-radius:12px;background:var(--raise)}
 .report .rq{font-size:14.5px;color:var(--ink);font-weight:600;margin:0 0 10px}
@@ -74,6 +77,11 @@ h3{font-size:16px;font-weight:700;color:var(--ink);margin:30px 0 8px}
 .olkey{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);margin:10px 0 0}
 .olkey span{display:inline-flex;align-items:center;gap:6px} .olkey i{width:12px;height:12px;border-radius:3px}
 .fine{font-size:12.5px;color:var(--faint);margin:8px 0 0}
+#scchart svg{display:block;width:100%;height:auto;margin:4px 0 0} #scchart text{fill:var(--faint);font-size:11px}
+.olkey i.ln{height:2px;border-radius:1px} #scoresec [hidden]{display:none}
+.sctab{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 0;font-variant-numeric:tabular-nums}
+.sctab th{font-weight:600;color:var(--mute);text-align:right;padding:4px 0 4px 8px;border-bottom:1px solid var(--line)}
+.sctab td{text-align:right;padding:4px 0 4px 8px;color:var(--ink)} .sctab th:first-child,.sctab td:first-child{text-align:left;padding-left:0}
 .cme{margin:16px 0 0;padding:2px 0 2px 12px;border-left:2px solid var(--line);font-size:13.5px;color:var(--mute)}
 .cme b{color:var(--ink);font-weight:600} .cme.hit{border-left-color:var(--warn)} .cme.hit b{color:var(--warn)}
 .todo{margin:0;padding-left:18px;color:var(--mute);font-size:14px} .todo li{margin:6px 0}
@@ -173,6 +181,7 @@ body.open #drawer{transform:none}
   <p class=say id=say></p>
   <p class=because id=because></p>
   <div id=extra></div>
+  <p class=sats id=sats hidden></p>
   <div class=report id=report hidden></div>
   <form id=f><input id=q placeholder="Your address, town or ZIP" autocomplete=street-address inputmode=search aria-label="Address, town or ZIP code"><button type=button class=btn id=me>Locate me</button></form>
   <div id=err></div>
@@ -192,6 +201,15 @@ body.open #drawer{transform:none}
   <div class=uses id=uses aria-label="I use RTK for"></div>
   <ul class=todo id=todo></ul>
   <details class=why><summary>Why we say this</summary><dl id=why></dl></details>
+ </section>
+
+ <section id=scoresec hidden>
+  <h3>How the map did</h3>
+  <p class=olsum id=scsum></p>
+  <div id=scchart></div>
+  <div class=olkey id=sckey hidden><span><i style="background:#00a888"></i>Hours with RTK trouble</span><span><i class=ln style="background:#338ced"></i>What the map said, 2 hours ahead</span></div>
+  <details class=why id=scmore hidden><summary>Every hour so far, by what the map said</summary><table class=sctab id=sctab></table></details>
+  <p class=fine id=scfine></p>
  </section>
 
  <footer><div class=stale id=stale></div><span id=asof></span> Free information, not a guarantee.</footer>
@@ -241,7 +259,7 @@ body.open #drawer{transform:none}
  <details class=more><summary>Privacy, sources and fine print</summary>
   <p><b>Privacy.</b> Your spot is remembered on this device only. ZIP codes, towns and counties are looked up inside this page and never leave your browser. A street address is looked up through OpenStreetMap (address search &copy; OpenStreetMap contributors). We count visits anonymously with Cloudflare Web Analytics: no cookies, nothing that identifies you.</p>
   <p><b>Limits.</b> Our test sites fail about 1 hour in 30 even on calm days. That comes from how we test (free RTK software on NOAA reference stations), not from the sky, so near that level we just say normal. Our tests run GPS+GLONASS RTK with partial fixing, the way many current receivers fix. Until December 3, 2026 we used an older, stricter setup, which had about 5% more failing hours in G1 to G3 storms. NOAA's storm forecast often misses the timing by hours, and most solar eruption warnings fizzle.</p>
-  <p><b>Sources.</b> GPS station data, upper-atmosphere maps (GloTEC), storm levels, forecasts and solar wind: NOAA. More western station data: EarthScope Consortium, through the NSF GAGE Facility. Solar eruption forecasts: NASA. Town, county and ZIP centers: US Census. Map tiles: Esri. Typeface: Atkinson Hyperlegible (Braille Institute, SIL Open Font License). Built with AI-assisted code (Claude).</p>
+  <p><b>Sources.</b> GPS station data, upper-atmosphere maps (GloTEC), storm levels, forecasts and solar wind: NOAA. More western station data: EarthScope Consortium, through the NSF GAGE Facility. Solar eruption forecasts: NASA. GPS satellite outage notices: U.S. Coast Guard Navigation Center (CelesTrak's copy as a backup). Town, county and ZIP centers: US Census. Map tiles: Esri. Typeface: Atkinson Hyperlegible (Braille Institute, SIL Open Font License). Built with AI-assisted code (Claude).</p>
   <p><b>No guarantee.</b> Free information, not a warranty. The NOAA stations we test aren't your receiver, so always check your own equipment before relying on it for work that has to be right.</p>
  </details>
  <p class=fine style="margin-top:14px">Heliograph is a Perilune project, alongside <a href="https://acpatrick.github.io/cutline/">Cutline</a>, a map of forest clearing in Virginia. Questions, press or partnerships: <a href="mailto:perilune.gps@gmail.com">perilune.gps@gmail.com</a>.</p>
@@ -603,6 +621,80 @@ function cme() {
   else el.innerHTML = '<b>Nothing from the Sun is headed straight for Earth.</b> A strong storm in the next couple of days is about a third as likely as usual.';
 }
 
+// ---------- GPS satellite outage notices (gpssats.py, U.S. Coast Guard NAVCEN): part of 'is it me or the sky?'
+function sats() {
+  const el = $('sats'), G = D.gps;
+  if (!G) { el.hidden = true; return; }
+  const now = Date.now(), t = iso => new Date(iso), today = d => d.toDateString() === new Date().toDateString();
+  const at = iso => { const d = t(iso);
+    return (today(d) ? '' : d.toLocaleDateString([], {weekday: 'short'}) + ' ') + d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); };
+  const one = s => s.kind === 'planned'
+    ? `satellite ${s.prn}, planned work${s.stop_utc ? ` until ${at(s.stop_utc)}` : ''}`
+    : `satellite ${s.prn}, ${now - t(s.start_utc) > 7 * 864e5 ? `out since ${t(s.start_utc).toLocaleDateString([], {month: 'short', day: 'numeric'})}` : `unexpected, since ${at(s.start_utc)}`}`;
+  const src = '<a href="https://www.navcen.uscg.gov/gps-constellation" target=_blank rel=noopener>U.S. Coast Guard</a>';
+  const out = G.out_now || [], soon = G.planned_48h || [];
+  let h;
+  if (!out.length) h = `<b>GPS satellites: all in service.</b> No outages announced by the ${src}.`;
+  else {
+    const list = out.slice(0, 3).map(one).join('; ') + (out.length > 3 ? `; ${out.length - 3} more` : '');
+    h = `<b>GPS satellites: ${out.length} out of service</b> (${list}). ` +
+      // satellites out for weeks (new ones in checkout, old ones being retired) are routine: only fresh outages count
+      (out.filter(s => now - t(s.start_utc) <= 7 * 864e5).length >= 4 ? 'More than usual: fixes may take longer where the sky view is poor. ' : 'Receivers skip them on their own, and RTK rarely notices. ') +
+      `From the ${src}.`;
+  }
+  const clock = iso => t(iso).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+  const span = s => at(s.start_utc) + (!s.stop_utc ? '' : '–' + (t(s.stop_utc).toDateString() === t(s.start_utc).toDateString() ? clock(s.stop_utc) : at(s.stop_utc)));
+  if (soon.length) h += ` Planned next: ${soon.slice(0, 2).map(s => `satellite ${s.prn} out ${span(s)}`).join('; ')}.`;
+  const age = G.advisory_date ? (now - t(G.advisory_date + 'T00:00Z')) / 864e5 : 0;
+  if (age > 3) h += ` (Their list is from ${t(G.advisory_date + 'T12:00Z').toLocaleDateString([], {month: 'short', day: 'numeric'})}.)`;
+  el.innerHTML = h; el.hidden = false;
+}
+
+// ---------- Scorecard (scorecard.py): what the map said at the test sites vs what then happened there
+function scorecard() {
+  const S = D.score; if (!S) return;
+  $('scoresec').hidden = false;
+  const day = d => new Date(d + 'T12:00Z').toLocaleDateString([], {month: 'short', day: 'numeric', timeZone: 'UTC'});
+  const n = x => x.toLocaleString(), pc = x => (x < 10 ? x.toFixed(1) : Math.round(x)) + '%';
+  const y = S.yesterday && S.yesterday.lead2;
+  $('scsum').innerHTML = y
+    ? `Yesterday the map gave its ${y.pairs} test sites an average <b>${pc(y.said)}</b> chance of RTK trouble 2 hours ahead. Trouble showed up in <b>${pc(y.happened)}</b> of their hours (${n(y.bad_hours)} of ${n(y.n)}).`
+    : `The scorecard started on ${day(S.start)}. Its first results show here tomorrow.`;
+  $('scfine').textContent = `Every hour since ${day(S.start)}, the chance this page showed at each NOAA test site is checked against what that site did 2 hours later. Hours with no data from a site are left out. Days run midnight to midnight UTC.`;
+  const ds = S.days || [];
+  if (ds.length) {
+    const W = 396, H = 132, L = 30, R = 8, T = 10, B = 20, pw = W - L - R, ph = H - T - B;
+    const top = Math.max(10, Math.ceil(Math.max(...ds.map(d => Math.max(d.said, d.happened))) * 1.15 / 5) * 5);
+    const N = Math.max(ds.length, 7), slot = pw / N, bw = Math.max(3, Math.min(18, slot - 2));
+    const X = i => L + slot * (i + .5), Y = v => T + ph - ph * v / top;
+    let g = '';
+    for (const v of [0, top / 2, top]) g += `<line x1=${L} x2=${W - R} y1=${Y(v)} y2=${Y(v)} stroke="#232836" stroke-width=1 /><text x=${L - 6} y=${Y(v) + 4} text-anchor=end>${v}%</text>`;
+    ds.forEach((d, i) => { const h = Math.max(0, Y(0) - Y(d.happened)), r = Math.min(4, bw / 2, h);
+      if (h > 0) g += `<path d="M${X(i) - bw / 2},${Y(0)}v${-(h - r)}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}v${h - r}z" fill="#00a888" />`; });
+    g += `<polyline points="${ds.map((d, i) => X(i) + ',' + Y(d.said)).join(' ')}" fill=none stroke="#338ced" stroke-width=2 stroke-linejoin=round stroke-linecap=round />`;
+    const last = ds.length - 1;
+    g += `<circle cx=${X(last)} cy=${Y(ds[last].said)} r=4 fill="#338ced" stroke="#0f1118" stroke-width=2 />`;
+    g += `<text x=${X(0)} y=${H - 4} text-anchor=${ds.length > 1 ? 'start' : 'middle'}>${day(ds[0].day)}</text>`;
+    if (ds.length > 1) g += `<text x=${Math.min(X(last), W - R)} y=${H - 4} text-anchor=end>${day(ds[last].day)}</text>`;
+    ds.forEach((d, i) => g += `<rect class=hit data-i=${i} x=${X(i) - slot / 2} y=${T} width=${slot} height=${ph} fill=transparent />`);
+    const said = ds.reduce((a, d) => a + d.said * d.n, 0) / ds.reduce((a, d) => a + d.n, 0), hap = ds.reduce((a, d) => a + d.happened * d.n, 0) / ds.reduce((a, d) => a + d.n, 0);
+    $('scchart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role=img aria-label="Last ${ds.length} days: the map said ${pc(said)} on average, trouble showed up in ${pc(hap)} of test-site hours.">${g}</svg>`;
+    $('sckey').hidden = false;
+    const ttl = $('ttl');
+    $('scchart').onmousemove = e => { const r = e.target.closest('rect.hit'); if (!r) { ttl.style.display = 'none'; return; }
+      const d = ds[+r.dataset.i];
+      ttl.innerHTML = `<b>${day(d.day)}</b>: map said ${pc(d.said)}, trouble in ${pc(d.happened)} of ${n(d.n)} site-hours`;
+      ttl.style.display = 'block'; ttl.style.left = Math.min(innerWidth - ttl.offsetWidth - 8, e.clientX + 12) + 'px'; ttl.style.top = (e.clientY - 34) + 'px'; };
+    $('scchart').onmouseleave = () => ttl.style.display = 'none';
+  }
+  const bs = (S.bands || []).filter(b => b.n);
+  if (bs.length) {
+    $('sctab').innerHTML = '<tr><th>Map said</th><th>Hours</th><th>Average said</th><th>Had trouble</th></tr>' +
+      bs.map(b => `<tr><td>${b.band}</td><td>${n(b.n)}</td><td>${pc(b.said)}</td><td>${pc(b.happened)}</td></tr>`).join('');
+    $('scmore').hidden = false;
+  }
+}
+
 // ---------- About
 const DOTMEANS = {ok: 'Held an accurate fix most of the last 15 minutes.', recovering: 'Back to working after failing an hour ago; in big storms these fail again about 1 time in 3.',
   degraded: 'Holding a fix only part of the time.', failing: 'Mostly no accurate fix.', 'station?': 'Failing while every test site nearby is fine, so likely a fault at the station.',
@@ -621,7 +713,7 @@ $('asof').textContent = `Status as of ${local(D.asof)}; NOAA data runs 1–2 hou
 const age = (Date.now() - Date.parse(D.asof)) / 3600e3;
 if (age > 3) { $('stale').style.display = 'block';
   $('stale').textContent = `Not updated in ${Math.round(age)} hours, so conditions may have changed. Treat this as out of date until it updates.`; }
-outlook(); cme(); fitHome();
+outlook(); cme(); sats(); scorecard(); fitHome();
 addEventListener('resize', () => map.invalidateSize());
 const q = new URLSearchParams(location.search).get('q'), hm = location.hash.match(/^#(-?[\d.]+),(-?[\d.]+)$/);
 let saved = null; try { saved = JSON.parse(localStorage.getItem('heliograph.spot')); } catch (e) {}
