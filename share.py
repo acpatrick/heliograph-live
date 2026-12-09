@@ -57,12 +57,26 @@ def card(word, bad, n, kp, when):
     d.text((64, 170), "Is RTK GPS working right now?", font=f("segoeui.ttf", 44), fill=(157, 163, 180))
     d.rectangle([64, 262, 124, 270], fill=COL[word])
     d.text((60, 280), word, font=f("segoeuib.ttf", 104), fill=(238, 240, 246))
-    sub = f"{bad} of {n} test sites having trouble" + (f"  ·  storm level {round(kp)} of 9" if kp is not None else "")
-    d.text((66, 420), sub, font=f("segoeui.ttf", 34), fill=(157, 163, 180))
+    if share_words_on():   # the page's wording since 12-08: "reporting" test sites; shrink to fit the card if needed
+        sub = f"{bad} of {n} reporting test sites having trouble" + (f"  ·  storm level {round(kp)} of 9" if kp is not None else "")
+        size = 34
+        while size > 24 and d.textlength(sub, font=f("segoeui.ttf", size)) > W - 66 - 64:
+            size -= 1
+        d.text((66, 420), sub, font=f("segoeui.ttf", size), fill=(157, 163, 180))
+    else:
+        sub = f"{bad} of {n} test sites having trouble" + (f"  ·  storm level {round(kp)} of 9" if kp is not None else "")
+        d.text((66, 420), sub, font=f("segoeui.ttf", 34), fill=(157, 163, 180))
     d.line([(64, 548), (1136, 548)], fill=(38, 43, 56), width=2)
     d.text((64, 566), "acpatrick.github.io/heliograph", font=f("segoeui.ttf", 26), fill=(100, 106, 124))
     d.text((1136, 566), f"Live from NOAA stations · {when}", font=f("segoeui.ttf", 26), fill=(100, 106, 124), anchor="ra")
     im.save(OUT / "og.png", "PNG", optimize=True)
+
+
+def share_words_on():
+    """Share image line says "N of M reporting test sites", like the page (2026-12-09). OFF-SWITCH, default off:
+    HELIO_SHARE_WORDS=1 (cloud) or ref/share_words.flag (PC)."""
+    import os
+    return os.environ.get("HELIO_SHARE_WORDS") == "1" or (ROOT / "ref" / "share_words.flag").exists()
 
 
 def heartbeat_on():

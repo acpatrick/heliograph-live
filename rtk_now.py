@@ -198,6 +198,27 @@ def es_pairs():
     return T[["base", "rover", "km", "lat", "lon"]]
 
 
+# Midnight fallback (2026-12-09): hours 00 and 01 UTC solve with the previous day's 22:00/23:00 files. NOAA sometimes
+# never posts a station's 23:00 hourly file (12-08: 6 of 9 checked), and the old fallback then asked for both days'
+# daily files, but today's daily file can't exist yet, so those pairs stayed blank for good (10-16 a day at 00-01 UTC).
+# With the switch on, each day is taken on its own: its hourly files if all are posted, else that day's daily file
+# (headers match: same observation types, 30 s). OFF-SWITCH, default off: HELIO_DAYFALL=1 (cloud) or
+# ref/use_dayfall.flag (PC).
+def dayfall_on():
+    return os.environ.get("HELIO_DAYFALL") == "1" or (ROOT / "ref" / "use_dayfall.flag").exists()
+
+
+def _blobs_by_day(st, hours):
+    blobs = []
+    for d in sorted({h.date() for h in hours}):
+        try:
+            blobs += [get(f"{BUCKET}/{hour_name(st, h)}") for h in hours if h.date() == d]
+        except Exception:
+            doy = d.timetuple().tm_yday
+            blobs.append(get(f"{BUCKET}/rinex/{d.year}/{doy:03d}/{st}/{st}{doy:03d}0.{d.year % 100:02d}d.gz", 180))
+    return blobs
+
+
 def merged_obs(st, hours, tag):
     """Decompress the hourly files and join them into one RINEX 2 obs file."""
     out = WORK / f"{st}-{tag}.o"
@@ -216,12 +237,15 @@ def merged_obs(st, hours, tag):
     try:
         blobs = [get(f"{BUCKET}/{hour_name(st, h)}") for h in hours]
     except Exception:
-        # older days only keep daily files; RTKLIB is then limited to the window with -ts/-te
-        days = sorted({h.date() for h in hours})
-        blobs = []
-        for d in days:
-            doy = d.timetuple().tm_yday
-            blobs.append(get(f"{BUCKET}/rinex/{d.year}/{doy:03d}/{st}/{st}{doy:03d}0.{d.year % 100:02d}d.gz", 180))
+        if dayfall_on():
+            blobs = _blobs_by_day(st, hours)
+        else:
+            # older days only keep daily files; RTKLIB is then limited to the window with -ts/-te
+            days = sorted({h.date() for h in hours})
+            blobs = []
+            for d in days:
+                doy = d.timetuple().tm_yday
+                blobs.append(get(f"{BUCKET}/rinex/{d.year}/{doy:03d}/{st}/{st}{doy:03d}0.{d.year % 100:02d}d.gz", 180))
     for b in blobs:
         txt = hatanaka.decompress(gzip.decompress(b)).decode("ascii", "ignore")
         k = txt.find("END OF HEADER")
