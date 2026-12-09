@@ -63,6 +63,7 @@ jobs:
           HELIO_SCORECARD: "1"
           HELIO_HEARTBEAT: "1"
           HELIO_NANU: "1"
+          HELIO_STORMS_TEXT: "1"
           HELIO_NOPUSH: ${{ inputs.dry_run && '1' || '' }}
         run: python ci_run.py
       - name: Keep this run's results for checking

@@ -1,12 +1,18 @@
 """Archive page for the storm reports: one card per out/storm-*.html, newest first, with a replay link when
 there is one. Usage: python storm_index.py  ->  out/storms.html"""
 import html
+import os
 import re
 from pathlib import Path
 
 import usmap
 
 OUT = Path(__file__).resolve().parent / "out"
+# HELIO_STORMS_TEXT / ref/storms_text.flag (2026-12-08, default off): the intro also covers smaller storms that are
+# listed (Mar 20, 2026 peaked at 6 but broke RTK at most sites), so the page doesn't contradict its own rule
+NEW_TEXT = (OUT.parent / "ref" / "storms_text.flag").exists() or os.environ.get("HELIO_STORMS_TEXT") == "1"
+RULE = ("New reports are added after every storm that reaches 7 on the 9-point scale, and some smaller ones that still broke RTK widely."
+        if NEW_TEXT else "New reports are added after every storm that reaches 7 on the 9-point scale.")
 cards = []
 for p in sorted(OUT.glob("storm-*.html"), reverse=True):
     t = p.read_text(encoding="utf-8")
@@ -36,7 +42,7 @@ doc = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name=
 <h1>Past storms</h1>
 <p class="sub">What happened to RTK GPS across the country during each big solar storm, measured at pairs of NOAA's own reference
 stations that we run RTK between, one as the base and one as the tractor. Each report shows where RTK failed and for how long; the replays show what this site's
-verdict would have said hour by hour, next to what really happened. New reports are added after every storm that reaches 7 on the 9-point scale. <a href="feed.xml">Follow new reports by RSS</a>.</p>
+verdict would have said hour by hour, next to what really happened. {RULE} <a href="feed.xml">Follow new reports by RSS</a>.</p>
 {''.join(cards)}
 </body></html>"""
 (OUT / "storms.html").write_text(doc, encoding="utf-8")
