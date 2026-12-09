@@ -35,7 +35,7 @@ body{display:grid;grid-template-columns:var(--panel) 1fr;grid-template-rows:auto
 .top nav{margin-left:auto;display:flex;gap:16px} .top nav a{color:var(--mute);text-decoration:none} .top nav a:hover{color:var(--sun)}
 section{padding:0 22px}
 .where{display:flex;align-items:baseline;gap:5px;margin:8px 0 0;font-size:14.5px;color:var(--mute);min-width:0}
-.where b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.where span{white-space:nowrap} .where b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .where button{margin-left:auto;background:none;border:0;padding:0 0 0 10px;color:var(--sun);cursor:pointer;font-size:13.5px;flex:none}
 .word{font-size:42px;font-weight:700;letter-spacing:-.02em;line-height:1.05;margin:6px 0 0;color:var(--c,var(--ink))}
 .say{font-size:16.5px;margin:12px 0 0;color:var(--ink)}
@@ -167,6 +167,17 @@ body.open #drawer{transform:none}
  #legend{display:none}
  .chip{top:10px;left:10px;padding:7px 11px;border-radius:8px} .chip .lab{font-size:11.5px} .chip .big{font-size:16px;margin-top:0} .chip .sm{display:none}
 }
+/* fingers (2026-12-09): taps at least ~44 px tall without changing the look; the padding grows, the negative margin
+   keeps the layout where it was */
+@media (pointer:coarse){
+ .top .home,.top nav a{display:inline-block;padding:12px 0;margin:-12px 0}
+ .top nav{gap:18px}
+ details.why summary{padding:12px 0;margin:-12px 0}
+ .where button{padding:12px 0 12px 14px;margin:-12px 0}
+ .uses{gap:8px} .uses button{min-height:40px;padding:8px 14px}
+ #x{width:44px;height:44px}
+ .leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px}
+}
 </style></head><body>
 
 <header id=topbar><div class=top>
@@ -293,15 +304,23 @@ if (D.turb) L.imageOverlay('data:image/png;base64,' + D.turb.png, D.turb.bounds,
 const home = L.latLngBounds([[25.2, -123.8], [48.9, -67.6]]);
 const fitHome = () => map.fitBounds(home, {paddingTopLeft: [20, $('natl').offsetHeight + 30], paddingBottomRight: [20, 20], animate: false});
 map.createPane('dots').style.zIndex = 450;
-D.pairs.forEach(p => {
-  const s = st(p.status);
+// a test site is named after its nearest town once the place lists are loaded (a search or a picked spot loads them;
+// hovering alone doesn't fetch the 1.6 MB list), with the station codes kept small for anyone who knows them
+const tipFor = (p, s, town) => {
   let tip = `<b>${esc(NAMES[s])}</b>` + (p.good != null ? ` <span class=m>&middot; held an accurate fix ${Math.round(p.good * 100)}% of the last 15 min</span>` : '') +
-    `<br><span class=m>Test site ${esc(p.name)}, ${Math.round(p.km * .621)} mi apart</span>`;
+    (town ? `<br><span class=m>Test site ${esc(town)}: two stations ${Math.round(p.km * .621)} mi apart (${esc(p.name)})</span>`
+          : `<br><span class=m>Test site ${esc(p.name)}, ${Math.round(p.km * .621)} mi apart</span>`);
   if (s === 'recovering') tip += '<br><span class=m>It was failing 45 minutes earlier; in big storms these fail again about 1 time in 3.</span>';
   if (s === 'station?') tip += '<br><span class=m>Every test site nearby is fine, so likely a fault at the station, not the sky.</span>';
-  L.circleMarker([p.lat, p.lon], {pane: 'dots', radius: s === 'nodata' ? 4.5 : 6.5, color: '#090a0f', weight: 1.5, fillColor: C[s], fillOpacity: 1})
-    .bindTooltip(tip, {className: 'tip', direction: 'top', offset: [0, -6]})
-    .on('click', e => { L.DomEvent.stop(e); setSpot(p.lat, p.lon, `Near test site ${p.name}`); }).addTo(map);
+  return tip;
+};
+D.pairs.forEach(p => {
+  const s = st(p.status);
+  const dot = L.circleMarker([p.lat, p.lon], {pane: 'dots', radius: s === 'nodata' ? 4.5 : 6.5, color: '#090a0f', weight: 1.5, fillColor: C[s], fillOpacity: 1})
+    .bindTooltip(tipFor(p, s), {className: 'tip', direction: 'top', offset: [0, -6]})
+    .on('tooltipopen', () => { if (dot._town || !Object.keys(PL).length) return;
+      dot._town = nearPlace(p.lat, p.lon); if (dot._town) dot.setTooltipContent(tipFor(p, s, dot._town)); })
+    .on('click', e => { L.DomEvent.stop(e); setSpot(p.lat, p.lon, `near test site ${p.name}`, 'map'); }).addTo(map);
 });
 const you = L.circleMarker([0, 0], {pane: 'dots', radius: 10, color: '#ffc23d', weight: 3, fill: false, interactive: false});
 const TG = D.turb ? Uint8Array.from(atob(D.turb.g), ch => ch.charCodeAt(0)) : null, ttl = $('ttl');
@@ -322,7 +341,7 @@ map.on('mousemove', e => {
   ttl.style.display = 'block'; ttl.style.left = Math.min(innerWidth - ttl.offsetWidth - 8, e.originalEvent.clientX + 14) + 'px'; ttl.style.top = (e.originalEvent.clientY + 12) + 'px';
 });
 map.on('mouseout', () => ttl.style.display = 'none');
-map.on('click', e => setSpot(e.latlng.lat, e.latlng.lng, ''));
+map.on('click', e => setSpot(e.latlng.lat, e.latlng.lng, '', 'map'));
 
 // national status, on the map
 const share = bad.length / Math.max(1, live.length);
@@ -529,18 +548,33 @@ function nearPlace(lat, lon) {   // nearest town (not a county) within ~50 km
   return best && `near ${best.n}, ${best.st}`;
 }
 let CUR = null;
-function setSpot(lat, lon, label) {
+// zoom in to a spot picked by search, Locate me, a link or a saved visit (2026-12-09: the desktop map stayed national)
+const focusSpot = (lat, lon) => map.setView([lat, lon], Math.max(map.getZoom(), 7), {animate: innerWidth > 860});
+// how: '' a pick from search or Locate me; 'map' a click on the map or a dot (no zoom: you're already looking there);
+// 'restore' the page opening on a spot (no new Back step); 'pop' the Back/Forward buttons
+function setSpot(lat, lon, label, how = '') {
   if (!(lat > 24 && lat < 50 && lon > -125 && lon < -66)) return err('That spot is outside the lower 48 states, which is all this covers for now.');
   const spot = {lat: +lat.toFixed(4), lon: +lon.toFixed(4), label: label || UNNAMED};
   const keep = () => { try { localStorage.setItem('heliograph.spot', JSON.stringify(spot)); } catch (e) {} };   // on this device only
+  const url = location.pathname + '#' + spot.lat + ',' + spot.lon, same = () => location.hash === '#' + spot.lat + ',' + spot.lon;
   keep(); CUR = spot;
-  history.replaceState(null, '', location.pathname + '#' + spot.lat + ',' + spot.lon);
+  // each pick is a Back step (Back used to leave the site); the spot rides along in the history entry
+  if (how === 'restore' || (how !== 'pop' && same())) history.replaceState({spot}, '', url);
+  else if (how !== 'pop') history.pushState({spot}, '', url);
   render(spot);
-  if (!label) lists().then(() => { const n = nearPlace(spot.lat, spot.lon);
-    if (n && CUR === spot) { spot.label = n; keep(); $('place').textContent = placeText(n); } });
-  if (innerWidth <= 860) $('panel').scrollIntoView({behavior: 'smooth'});   // phones: the answer sits under the map
-  else if (!map.getBounds().pad(-.15).contains([lat, lon])) map.panTo([lat, lon]);
+  const site = /^near test site /i.test(label || '');
+  if (!label || site) lists().then(() => { const n = nearPlace(spot.lat, spot.lon);
+    if (n && CUR === spot) { spot.label = n; keep(); $('place').textContent = placeText(spot.label);
+      if (same()) history.replaceState({spot}, '', url); } });
+  if (how === 'map') { if (innerWidth > 860 && !map.getBounds().pad(-.15).contains([lat, lon])) map.panTo([lat, lon]); }
+  else focusSpot(lat, lon);
+  if (innerWidth <= 860 && (how === '' || how === 'map')) $('panel').scrollIntoView({behavior: 'smooth'});   // phones: the answer sits under the map
 }
+addEventListener('popstate', e => {
+  const s = e.state && e.state.spot;
+  if (s) setSpot(s.lat, s.lon, s.label === UNNAMED ? '' : s.label, 'pop');
+  else { CUR = null; render(null); fitHome(); }       // back to before any pick: the national view
+});
 $('change').onclick = () => { $('f').hidden = false; $('change').hidden = true; $('q').value = ''; $('q').focus(); };
 
 // ---------- search: ZIP, town or county from the built-in Census lists; anything else goes to OpenStreetMap
@@ -762,10 +796,10 @@ if (location.hash === '#about') { render(saved); about(); }
 else if (q) { render(null); $('q').value = q; search(q); }
 else if (hm) {      // a reload or bookmark of this device's own spot keeps its name; a shared link gets the nearest town
   const same = saved && Math.abs(saved.lat - +hm[1]) < 1e-4 && Math.abs(saved.lon - +hm[2]) < 1e-4;
-  setSpot(+hm[1], +hm[2], same && !unnamed(saved) ? saved.label : '');
+  setSpot(+hm[1], +hm[2], same && !unnamed(saved) ? saved.label : '', 'restore');
 }
-else if (saved && unnamed(saved)) setSpot(saved.lat, saved.lon, '');
-else render(saved);
+else if (saved && unnamed(saved)) setSpot(saved.lat, saved.lon, '', 'restore');
+else { render(saved); if (saved) focusSpot(saved.lat, saved.lon); }
 </script>
 <!-- Cloudflare Web Analytics: anonymous visit counts, no cookies --><script>(function(){try{var q=location.search,s=localStorage;if(/[?&]notrack\b/.test(q)){s.setItem('notrack','1');alert('Done: this browser will not be counted as a visit.')}if(/[?&]track\b/.test(q)){s.removeItem('notrack');alert('Done: this browser counts as a visit again.')}if(s.getItem('notrack'))return}catch(e){}var b=document.createElement('script');b.defer=true;b.src='https://static.cloudflareinsights.com/beacon.min.js';b.setAttribute('data-cf-beacon','{"token": "bd5a5560eb614c39a07f5998be542b20"}');document.head.appendChild(b)})()</script>
 </body></html>
