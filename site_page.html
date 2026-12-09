@@ -65,6 +65,7 @@ section{padding:0 22px}
 #err .picks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #err .picks button{background:var(--raise);border:1px solid var(--line);border-radius:7px;padding:4px 10px;cursor:pointer;color:var(--ink);font-size:13px}
 #err .picks button:hover{border-color:var(--sun)}
+#err .pmore{margin:8px 0 0;color:var(--faint);font-size:13px}
 h3{font-size:16px;font-weight:700;color:var(--ink);margin:30px 0 8px}
 .olsum{font-size:15.5px;margin:0 0 12px} .olsum b{font-weight:600}
 .day{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:10px;margin:0 0 7px}
@@ -231,7 +232,7 @@ body.open #drawer{transform:none}
  <div class=stats>
   <div><b>45</b><span>test sites, checked every hour</span></div>
   <div><b>~400</b><span>stations measuring upper-air turbulence</span></div>
-  <div><b>3 in 10</b><span>means 3 in 10: our odds match what really happened</span></div>
+  <div><b>Checked</b><span>when we say 3 in 10, about 3 in 10 test sites really were failing</span></div>
  </div>
  <h3>How it works</h3>
  <ol class=steps>
@@ -321,7 +322,7 @@ map.on('mousemove', e => {
   ttl.style.display = 'block'; ttl.style.left = Math.min(innerWidth - ttl.offsetWidth - 8, e.originalEvent.clientX + 14) + 'px'; ttl.style.top = (e.originalEvent.clientY + 12) + 'px';
 });
 map.on('mouseout', () => ttl.style.display = 'none');
-map.on('click', e => setSpot(e.latlng.lat, e.latlng.lng, 'Spot you picked on the map'));
+map.on('click', e => setSpot(e.latlng.lat, e.latlng.lng, ''));
 
 // national status, on the map
 const share = bad.length / Math.max(1, live.length);
@@ -329,7 +330,7 @@ const share = bad.length / Math.max(1, live.length);
 const quietSky = D.kp == null || D.kp < 4;
 const natWord = share >= .3 || (D.kp != null && D.kp >= 7) ? 'Widespread trouble' : share >= (quietSky ? .2 : .1) || (D.kp != null && D.kp >= 5) ? 'Some trouble' : 'Working normally';
 $('natl').innerHTML = `<div class=lab>Across the country right now</div><div class=big>${natWord}</div>` +
-  `<div class=sm>${bad.length} of ${live.length} test sites having trouble${D.kp != null ? ` &middot; storm level ${kpWords(D.kp)}` : ''}</div>`;
+  `<div class=sm>${bad.length} of ${live.length} reporting test sites having trouble${D.kp != null ? ` &middot; storm level ${kpWords(D.kp)}` : ''}</div>`;
 const counts = {}; D.pairs.forEach(p => counts[st(p.status)] = (counts[st(p.status)] || 0) + 1);
 $('legend').innerHTML = Object.keys(C).filter(s => counts[s] || s === 'ok' || s === 'failing').map(s =>
   `<div class=k><i style="background:${C[s]}"></i>${esc(NAMES[s])} <span class=num style="color:var(--faint)">${counts[s] || 0}</span></div>`).join('') +
@@ -387,8 +388,14 @@ const TODO = {
     wait: ['If your mower reports an RTK, GPS or positioning error, it’s likely the sky, not your setup. Leave it docked and try again in a few hours. ' + STRETCH,
            'There’s no need to re-map your boundaries or move the base station: they’re fine once the storm passes.']},
 };
-let USE = 'farm'; try { USE = localStorage.getItem('heliograph.use') || 'farm'; } catch (e) {}
-if (!TODO[USE]) USE = 'farm';
+// before anyone picks a use: advice that fits every kind of work, and no chip lit up
+TODO[''] = {good: [LOCAL],
+  slow: ['Expect slower fixes and the odd dropout. Work that doesn’t need centimeter accuracy is a good fit for now.',
+         'Check back in an hour or two: most rough stretches at the test sites lasted about 2 hours.'],
+  wait: ['If the job needs centimeter accuracy, wait if you can. ' + STRETCH,
+         'If you have to work, expect stretches without a fix, and check your results afterwards.']};
+let USE = ''; try { USE = localStorage.getItem('heliograph.use') || ''; } catch (e) {}
+if (!TODO[USE]) USE = '';
 
 function answer(lat, lon) {
   const near = D.pairs.filter(p => LIVE.has(p.status)).map(p => ({...p, d: km(lat, lon, p.lat, p.lon)}))
@@ -409,12 +416,13 @@ function answer(lat, lon) {
     n && (n.status === 'failing' || n.status === 'degraded') ? `The nearest test site, ${mi(n.d)} mi away, is ${NEAR[n.status]}.` : ''].filter(Boolean).join(' ') || 'Several signals point to a rougher hour than usual.';
   const nd = n ? n.d : Infinity;
   const trust = nd <= 25 ? `<b>Solid read:</b> a test site is ${mi(nd)} mi from you.`
+    : nd <= 100 ? `<b>Decent guide:</b> the nearest test site is ${mi(nd)} mi away, near enough to say a lot about your area; turbulence and the solar wind fill in the rest.`
     : nd <= 300 ? `<b>Decent guide:</b> the nearest test site is ${mi(nd)} mi away, so this leans on turbulence and the solar wind more than on a direct test.`
     : `<b>Rough guide:</b> you’re far from the NOAA stations we test, so this rests on turbulence, place and the solar wind.`;
   const NORMAL = 8, fl = (D.chance && D.chance.floor) || 3.3;
   const part = c => c == null ? '' : c < NORMAL ? 'Normal' : `${inTen(c)} chance of trouble`;
   const why = [];
-  why.push(['Nearest test site', n ? `<b>${NEAR[n.status]}</b>, ${mi(n.d)} mi away` + (n.good != null ? ` (held a fix ${Math.round(n.good * 100)}% of the last 15 min)` : '') : 'none within 300 km']);
+  why.push(['Nearest test site', n ? `<b>${NEAR[n.status]}</b>, ${mi(n.d)} mi away` + (n.good != null ? ` (held a fix ${Math.round(n.good * 100)}% of the last 15 min)` : '') : 'none within 186 mi']);
   if (D.turb) why.push(['<span style="color:var(--aurora)">Upper-air turbulence</span>', `${tv == null ? 'no nearby reading' : `<b>${turbWord(tv)}</b>`}<span class=x>Ripples high up that scramble GPS signals, measured last hour.` +
     (lat < 31.5 && tv != null && tv >= 10 && (kp == null || kp < 5) ? ' Some this far south is common even on quiet days, and the answer already allows for it.' : '') + '</span>']);
   if (w && w.bz_1h != null) why.push(['Solar wind', (w.bz_1h < -10 ? '<b>set up to stir up a storm</b>' : w.bz_1h < -5 ? 'a little stirred up, common and usually harmless' : 'calm, not stirring anything up') +
@@ -499,7 +507,7 @@ function render(spot) {
     $('extra').innerHTML = ''; $('todosec').hidden = true; $('report').hidden = true; map.removeLayer(you); return;
   }
   const a = answer(spot.lat, spot.lon);
-  $('place').textContent = 'in ' + spot.label; $('change').hidden = false; $('f').hidden = true;
+  $('place').textContent = placeText(spot.label); $('change').hidden = false; $('f').hidden = true;
   $('word').textContent = {good: 'Good to go', slow: 'Expect slow fixes', wait: 'Wait if you can'}[a.v]; $('word').style.setProperty('--c', VCOL[a.v]);
   $('say').textContent = {good: 'RTK should work normally.', slow: 'RTK may take longer to fix and drop more often. Allow extra time.',
     wait: 'RTK is likely having trouble near you. If the job can wait a few hours, it will probably go better.'}[a.v];
@@ -510,12 +518,26 @@ function render(spot) {
   $('todosec').hidden = false;
   you.setLatLng([spot.lat, spot.lon]).addTo(map);
 }
+// a spot with no name (Locate me, a map click, a shared link) is named after the nearest town once the lists load
+const placeText = l => /^(near|at) /.test(l) ? l : 'in ' + l;
+const UNNAMED = 'at the spot you picked';
+function nearPlace(lat, lon) {   // nearest town (not a county) within ~50 km
+  let best = null, bd = 0.45 ** 2; const c = Math.cos(lat * Math.PI / 180);
+  for (const k in PL) for (const p of PL[k]) {
+    if (/ (county|parish|borough|census area)$/i.test(p.n)) continue;
+    const d = (p.la - lat) ** 2 + ((p.lo - lon) * c) ** 2; if (d < bd) { bd = d; best = p; } }
+  return best && `near ${best.n}, ${best.st}`;
+}
+let CUR = null;
 function setSpot(lat, lon, label) {
   if (!(lat > 24 && lat < 50 && lon > -125 && lon < -66)) return err('That spot is outside the lower 48 states, which is all this covers for now.');
-  const spot = {lat: +lat.toFixed(4), lon: +lon.toFixed(4), label: label || `${lat.toFixed(3)}, ${lon.toFixed(3)}`};
-  try { localStorage.setItem('heliograph.spot', JSON.stringify(spot)); } catch (e) {}   // on this device only
+  const spot = {lat: +lat.toFixed(4), lon: +lon.toFixed(4), label: label || UNNAMED};
+  const keep = () => { try { localStorage.setItem('heliograph.spot', JSON.stringify(spot)); } catch (e) {} };   // on this device only
+  keep(); CUR = spot;
   history.replaceState(null, '', location.pathname + '#' + spot.lat + ',' + spot.lon);
   render(spot);
+  if (!label) lists().then(() => { const n = nearPlace(spot.lat, spot.lon);
+    if (n && CUR === spot) { spot.label = n; keep(); $('place').textContent = placeText(n); } });
   if (innerWidth <= 860) $('panel').scrollIntoView({behavior: 'smooth'});   // phones: the answer sits under the map
   else if (!map.getBounds().pad(-.15).contains([lat, lon])) map.panTo([lat, lon]);
 }
@@ -551,26 +573,35 @@ async function search(s) {
   if (m) return setSpot(+m[1], +m[2], '');
   const [name, sc] = splitState(s);
   let hits = (PL[name] || []).concat(PL[name + ' county'] || [], PL[name + ' parish'] || []);
-  if (sc) hits = hits.filter(p => p.st === sc);
+  const isCounty = p => / (county|parish)$/i.test(p.n);
+  if (sc) {
+    hits = hits.filter(p => p.st === sc);
+    const towns = hits.filter(p => !isCounty(p));     // 'Richmond, VA': the city, not Richmond County
+    if (towns.length === 1) hits = towns;
+  }
+  // a county that is the same place as a town of that name (Denver and Denver County): offer the town only
+  hits = hits.filter(h => !isCounty(h) || !hits.some(o => !isCounty(o) && o.st === h.st && (o.la - h.la) ** 2 + (o.lo - h.lo) ** 2 < 0.25 ** 2));
   if (hits.length === 1) return setSpot(hits[0].la, hits[0].lo, `${hits[0].n}, ${hits[0].st}`);
   if (hits.length > 1) {
-    err('More than one place has that name. Which one?', `<div class=picks>${hits.slice(0, 12).map((p, i) => `<button type=button data-i=${i}>${esc(p.n)}, ${p.st}</button>`).join('')}</div>`);
+    const more = hits.length > 12 ? `<p class=pmore>Not listed? Add the state, like “${esc(hits[12].n)}, ${hits[12].st}”.</p>` : '';
+    err('More than one place has that name. Which one?', `<div class=picks>${hits.slice(0, 12).map((p, i) => `<button type=button data-i=${i}>${esc(p.n)}, ${p.st}</button>`).join('')}</div>` + more);
     $('err').querySelectorAll('button').forEach(b => b.onclick = () => { const p = hits[+b.dataset.i]; setSpot(p.la, p.lo, `${p.n}, ${p.st}`); });
     return;
   }
   err('Looking up that address…');
   try {
-    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=us&limit=1&q=' + encodeURIComponent(s));
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=us&limit=1&q=' + encodeURIComponent(s));
     const j = await r.json();
     if (!j.length) return err('Couldn’t find that. Try a town and state, like “Ames, IA”, or a ZIP code.');
-    const pt = j[0].display_name.split(', ');
-    setSpot(+j[0].lat, +j[0].lon, /^\d/.test(pt[0]) ? pt[0] + ' ' + pt[1] : pt[0]);
+    // a street address reads back as the address, even when it's also a named building ('1600 Pennsylvania...' not 'White House')
+    const a = j[0].address || {}, town = a.city || a.town || a.village || a.hamlet || '', pt = j[0].display_name.split(', ');
+    setSpot(+j[0].lat, +j[0].lon, a.house_number && a.road ? `${a.house_number} ${a.road}` + (town ? ', ' + town : '') : /^\d/.test(pt[0]) ? pt[0] + ' ' + pt[1] : pt[0]);
   } catch (e) { err('Address lookup isn’t reachable right now. Try a town and state, or a ZIP code.'); }
 }
 $('f').onsubmit = e => { e.preventDefault(); search($('q').value); $('q').blur(); };
 $('me').onclick = () => {
   if (!navigator.geolocation) return err('This browser can’t share your location.');
-  navigator.geolocation.getCurrentPosition(p => setSpot(p.coords.latitude, p.coords.longitude, 'Your location'),
+  navigator.geolocation.getCurrentPosition(p => setSpot(p.coords.latitude, p.coords.longitude, ''),
     () => err('Location not shared. Type an address or ZIP code instead.'), {timeout: 10000});
 };
 
@@ -587,7 +618,12 @@ function outlook() {
     else if (cur) { runs.push(cur); cur = null; } });
   if (cur) runs.push(cur);
   const when = t => new Date(t).toLocaleString([], {weekday: 'short', hour: 'numeric'});
-  $('olsum').innerHTML = !runs.length ? '<b>No storm expected</b> in the next 2 days.' :
+  // a burst from the Sun on its way (the note below the strips) is named here too, or 'no storm' reads as a contradiction
+  const burst = (D.cme || []).find(c => c.direct && new Date(c.arrival).getTime() > now - 12 * 3600e3);
+  const bt = burst && new Date(burst.arrival), bday = !burst ? '' : bt.getTime() <= now ? 'any time now'
+    : bt.toDateString() === new Date(now).toDateString() ? 'later today' : bt.toLocaleDateString([], {weekday: 'long'});
+  $('olsum').innerHTML = !runs.length ? (burst ? `<b>No storm in NOAA’s forecast yet</b>, but a burst from the Sun could arrive ${bday}. Most fizzle.`
+    : '<b>No storm expected</b> in the next 2 days.') :
     runs.map(r => `<b>${r.mx >= 7 ? 'Strong storm possible' : 'Storm possible'}</b> ${when(r.start)} to ${when(r.end)}`).join('; ') + '.';
   const d0 = new Date(); d0.setHours(0, 0, 0, 0);
   let rows = '';
@@ -659,6 +695,7 @@ function scorecard() {
   const y = S.yesterday && S.yesterday.lead2;
   $('scsum').innerHTML = y
     ? `Yesterday the map gave its ${y.pairs} test sites an average <b>${pc(y.said)}</b> chance of RTK trouble 2 hours ahead. Trouble showed up in <b>${pc(y.happened)}</b> of their hours (${n(y.bad_hours)} of ${n(y.n)}).`
+    : (S.bands || []).some(b => b.n) ? `The scorecard started on ${day(S.start)}. The first full day of results shows here tomorrow; the hours so far are below.`
     : `The scorecard started on ${day(S.start)}. Its first results show here tomorrow.`;
   $('scfine').textContent = `Every hour since ${day(S.start)}, the chance this page showed at each NOAA test site is checked against what that site did 2 hours later. Hours with no data from a site are left out. Days run midnight to midnight UTC.`;
   const ds = S.days || [];
@@ -689,8 +726,10 @@ function scorecard() {
   }
   const bs = (S.bands || []).filter(b => b.n);
   if (bs.length) {
-    $('sctab').innerHTML = '<tr><th>Map said</th><th>Hours</th><th>Average said</th><th>Had trouble</th></tr>' +
-      bs.map(b => `<tr><td>${b.band}</td><td>${n(b.n)}</td><td>${pc(b.said)}</td><td>${pc(b.happened)}</td></tr>`).join('');
+    // bands in the words the answer above uses ('about 3 in 10'), not bare percentages
+    const BW = {0: 'Normal, up to 1 in 10', 10: '1 to 3 in 10', 30: '3 to 6 in 10', 60: '6 in 10 or more'};
+    $('sctab').innerHTML = '<tr><th>Chance the map gave</th><th>Hours</th><th>Average chance</th><th>Had trouble</th></tr>' +
+      bs.map(b => `<tr><td>${BW[parseInt(b.band)] || b.band}</td><td>${n(b.n)}</td><td>${pc(b.said)}</td><td>${pc(b.happened)}</td></tr>`).join('');
     $('scmore').hidden = false;
   }
 }
@@ -717,9 +756,15 @@ outlook(); cme(); sats(); scorecard(); fitHome();
 addEventListener('resize', () => map.invalidateSize());
 const q = new URLSearchParams(location.search).get('q'), hm = location.hash.match(/^#(-?[\d.]+),(-?[\d.]+)$/);
 let saved = null; try { saved = JSON.parse(localStorage.getItem('heliograph.spot')); } catch (e) {}
+// labels that are no real name: earlier pages saved coordinates, 'Your location' or 'Spot you picked on the map'
+const unnamed = s => !s.label || s.label === UNNAMED || /^-?[\d.]+, -?[\d.]+$/.test(s.label) || ['Your location', 'Spot you picked on the map'].includes(s.label);
 if (location.hash === '#about') { render(saved); about(); }
 else if (q) { render(null); $('q').value = q; search(q); }
-else if (hm) setSpot(+hm[1], +hm[2], '');
+else if (hm) {      // a reload or bookmark of this device's own spot keeps its name; a shared link gets the nearest town
+  const same = saved && Math.abs(saved.lat - +hm[1]) < 1e-4 && Math.abs(saved.lon - +hm[2]) < 1e-4;
+  setSpot(+hm[1], +hm[2], same && !unnamed(saved) ? saved.label : '');
+}
+else if (saved && unnamed(saved)) setSpot(saved.lat, saved.lon, '');
 else render(saved);
 </script>
 <!-- Cloudflare Web Analytics: anonymous visit counts, no cookies --><script>(function(){try{var q=location.search,s=localStorage;if(/[?&]notrack\b/.test(q)){s.setItem('notrack','1');alert('Done: this browser will not be counted as a visit.')}if(/[?&]track\b/.test(q)){s.removeItem('notrack');alert('Done: this browser counts as a visit again.')}if(s.getItem('notrack'))return}catch(e){}var b=document.createElement('script');b.defer=true;b.src='https://static.cloudflareinsights.com/beacon.min.js';b.setAttribute('data-cf-beacon','{"token": "bd5a5560eb614c39a07f5998be542b20"}');document.head.appendChild(b)})()</script>
