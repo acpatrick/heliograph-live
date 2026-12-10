@@ -73,6 +73,43 @@ def resolve_on():
     return os.environ.get("HELIO_RESOLVE") == "1" or (ROOT / "ref" / "use_resolve.flag").exists()
 
 
+def lag1_on():
+    """Late NOAA hour (2026-12-10). NOAA posts some stations' hourly files 15-45 min after the hour and now and then
+    an hour or more late (12-10 12 UTC: LOYX and BACO still missing at 13:45 while their 11 UTC files came at 12:15),
+    so the first runs of each hour showed up to 29 of 45 pairs as "no data". When on, a NOAA pair with no data for
+    the newest hour is scored on the hour before for the map (hour_lag=1, like the EarthScope pairs; the page says
+    the dot is an hour older), and that row is left out of the hourly record so the record never files an older
+    hour under the newer one (backfill.py mends the hour once NOAA posts it).
+    OFF-SWITCH, default off: HELIO_LAG1=1 (cloud) or ref/use_lag1.flag (PC)."""
+    return os.environ.get("HELIO_LAG1") == "1" or (ROOT / "ref" / "use_lag1.flag").exists()
+
+
+def fault1_on():
+    """Station fault with one neighbor (2026-12-10). The station-fault label needs 2+ scored pairs within 400 km,
+    all ok. On days NOAA leaves many pairs blank that test can't run, so a lone station fault stays red with no
+    explanation (12-10 12 UTC: CORB-LOYO near Richmond, 0% fixed at Kp 1, only DED2-DEMI scored nearby). When on,
+    one ok neighbor is enough, but only while the storm level is below 4 (an isolated red dot in a storm is often
+    just the first to go). OFF-SWITCH, default off: HELIO_FAULT1=1 (cloud) or ref/use_fault1.flag (PC)."""
+    return os.environ.get("HELIO_FAULT1") == "1" or (ROOT / "ref" / "use_fault1.flag").exists()
+
+
+def station_faults(R, kp=None):
+    """Mark failing pairs that are more likely a station problem than the sky as 'station?' (in place)."""
+    # a pair failing while every other pair within 400 km is ok is more likely a station problem than the sky
+    # Only when the country is calm: in big storms an isolated red dot is often just the first to go
+    # (history: neighbors start failing within 2 hrs 18% of the time when quiet, 52% in G3+ storms).
+    scored = ["ok", "recovering", "degraded", "failing"]
+    bad = R.status.isin(["failing", "degraded"])
+    calm = bad.sum() <= 0.1 * R.status.isin(scored).sum()
+    need = 1 if (fault1_on() and kp is not None and kp < 4) else 2
+    for i in (R.index[bad] if calm else []):
+        d = np.hypot((R.lat - R.lat[i]) * 111, (R.lon - R.lon[i]) * 111 * np.cos(np.radians(R.lat[i])))
+        near = R[(d > 0) & (d < 400) & R.status.isin(scored)]
+        if len(near) >= need and (near.status == "ok").all():
+            R.loc[i, "status"] = "station?"
+    return R
+
+
 def get(url, timeout=60):
     """Download url. With the retry switch on (HELIO_RETRY=1 or ref/use_retry.flag; 2026-12-03, after a cloud run
     died on one 'connection reset by peer' from NOAA's bucket), a dropped connection or timeout is tried up to 3
@@ -276,7 +313,12 @@ def one(args):
             r = _one(row, [h - timedelta(hours=1) for h in hours], navs)
             r["hour_lag"] = 1
         return r
-    return _one(row, hours, navs)
+    r = _one(row, hours, navs)
+    if r.get("status") == "no data" and lag1_on():      # late NOAA hour: the hour before, for the map only
+        r2 = _one(row, [h - timedelta(hours=1) for h in hours], navs)
+        if r2.get("status") != "no data":
+            r = {**r2, "hour_lag": 1, "lag_noaa": True}
+    return r
 
 
 def _one(row, hours, navs):
@@ -389,16 +431,11 @@ if __name__ == "__main__":
         res = list(ex.map(one, [(r, hours, navs) for r in P.itertuples()]))
     R = pd.DataFrame(res)
     R["hour_utc"] = h.strftime("%Y-%m-%d %H:00")
-    # a pair failing while every other pair within 400 km is ok is more likely a station problem than the sky
-    # Only when the country is calm: in big storms an isolated red dot is often just the first to go
-    # (history: neighbors start failing within 2 hrs 18% of the time when quiet, 52% in G3+ storms).
-    bad = R.status.isin(["failing", "degraded"])
-    calm = bad.sum() <= 0.1 * R.status.isin(["ok", "recovering", "degraded", "failing"]).sum()
-    for i in (R.index[bad] if calm else []):
-        d = np.hypot((R.lat - R.lat[i]) * 111, (R.lon - R.lon[i]) * 111 * np.cos(np.radians(R.lat[i])))
-        near = R[(d > 0) & (d < 400) & R.status.isin(["ok", "recovering", "degraded", "failing"])]
-        if len(near) >= 2 and (near.status == "ok").all():
-            R.loc[i, "status"] = "station?"
+    kpn = None
+    if fault1_on():
+        k = kp_at(h)
+        kpn = k[0] if k else None
+    station_faults(R, kpn)
     R.to_csv(ROOT / "rtk_now.csv", index=False)
     print(R.status.value_counts().to_dict())
     print(R[["base", "rover", "km", "good", "fixed", "fixed_offset_cm", "status"]].round(2).to_string())

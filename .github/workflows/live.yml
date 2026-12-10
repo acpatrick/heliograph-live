@@ -66,6 +66,9 @@ jobs:
           HELIO_STORMS_TEXT: "1"
           HELIO_DAYFALL: "1"
           HELIO_SHARE_WORDS: "1"
+          HELIO_GRIDLOG: "1"
+          HELIO_LAG1: "1"
+          HELIO_FAULT1: "1"
           HELIO_NOPUSH: ${{ inputs.dry_run && '1' || '' }}
         run: python ci_run.py
       - name: Keep this run's results for checking

@@ -146,9 +146,12 @@ def write(R, h, kp_now=None):
     table; h: the scored hour (UTC); kp_now: (Kp, time) or None. The old page names forward to it."""
     z = zip_centers()
     pl = place_centers()
+    lag1 = os.environ.get("HELIO_LAG1") == "1" or (ROOT / "ref" / "use_lag1.flag").exists()   # = rtk_now.lag1_on()
     pairs = [{"name": f"{r.base.upper()}-{r.rover.upper()}", "lat": round(r.lat, 3), "lon": round(r.lon, 3),
               "km": None if pd.isna(getattr(r, "km", None)) else round(float(r.km), 1),
-              "status": r.status, "good": None if pd.isna(getattr(r, "good", None)) else round(float(r.good), 2)}
+              "status": r.status, "good": None if pd.isna(getattr(r, "good", None)) else round(float(r.good), 2),
+              # an hour older than the rest (late NOAA hour, rtk_now.lag1_on; EarthScope too): only with that switch
+              **({"lag": 1} if lag1 and getattr(r, "hour_lag", None) == 1 else {})}
              for r in R.itertuples()]
     t0 = h + timedelta(minutes=45)
     data = {"pairs": pairs, "asof": t0.strftime("%Y-%m-%dT%H:%MZ"), "kp": kp_now[0] if kp_now else None,
@@ -184,6 +187,14 @@ def write(R, h, kp_now=None):
             gps = data["gps"] = gpssats.status()       # None if NAVCEN and CelesTrak both fail: the page leaves it out
     except Exception as e:
         print("GPS satellite notices failed:", e)
+    try:   # map redesign data (skymap.py, 2026-12-10; switches HELIO_SKYMAP / ref/skymap.flag and HELIO_GRIDLOG /
+        import skymap   # ref/gridlog.flag, both default off): sky, aurora edge, 48 h strip; hourly chance grids kept
+        if skymap.gridlog_on() and c is not None:
+            print("grid log:", skymap.log_grid(c, h), "hours kept")
+        if skymap.on():
+            data.update(skymap.page_data(R, h))
+    except Exception as e:
+        print("sky map data failed:", e)
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
     # Speed (2026-11-30): the town and ZIP lists (1.6 MB) live in lookup.json, fetched only when someone searches and

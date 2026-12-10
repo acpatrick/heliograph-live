@@ -30,9 +30,12 @@ def rescore_on():
 def record(R, h, kp):
     """Add hour h's results (R from rtk_now) to the history, replacing that hour if it's already there."""
     day, hour = h.strftime("%Y-%m-%d"), h.hour
-    rows = pd.DataFrame({"hour": float(hour), "good": R.good, "n": R.good.notna().map({True: 120, False: 0}),
+    good = R.good
+    if "lag_noaa" in R:        # scored on the hour before (rtk_now.lag1_on): not this hour's result, leave it blank
+        good = R.good.where(R.lag_noaa.isna() | (R.lag_noaa == False))   # noqa: E712 (NaN or False = not lagged)
+    rows = pd.DataFrame({"hour": float(hour), "good": good, "n": good.notna().map({True: 120, False: 0}),
                          "pair": R.base + "-" + R.rover, "day": day, "lat": R.lat, "lon": R.lon,
-                         "kp": kp, "bad": R.status.isin(["failing", "degraded"])})
+                         "kp": kp, "bad": R.status.isin(["failing", "degraded"]) & good.notna()})
     if HIST.exists():
         old = pd.read_csv(HIST)
         same = (old.day == day) & (old.hour == float(hour))

@@ -70,13 +70,21 @@ def publish():
     # PC backup can pick up where the last run stopped (2026-12-01); derived numbers only, fine to be public
     (SITE / "data").mkdir(exist_ok=True)
     # pred_history.csv: the scorecard's record (scorecard.py, 2026-12-07); only while its switch is on
+    # grid_history.csv: hourly chance grids for the map's replay (skymap.py, 2026-12-10); only while its switch is on
     import scorecard
-    for name in ("rtk_now_history.csv", "turb_history.csv") + (("pred_history.csv",) if scorecard.on() else ()):
+    try:
+        import skymap
+        grids = skymap.gridlog_on()
+    except ImportError:          # a code export without skymap.py: no grid archive, nothing else changes
+        grids = False
+    for name in (("rtk_now_history.csv", "turb_history.csv") + (("pred_history.csv",) if scorecard.on() else ())
+                 + (("grid_history.csv",) if grids else ())):
         if (ROOT / name).exists():
             if cloud and (SITE / "data" / name).exists():
                 import pandas as pd
                 live, mine = pd.read_csv(SITE / "data" / name), pd.read_csv(ROOT / name)
-                key = {"rtk": ["day", "hour", "pair"], "tur": ["station", "hour_utc"], "pre": ["made", "pair"]}[name[:3]]
+                key = {"rtk": ["day", "hour", "pair"], "tur": ["station", "hour_utc"], "pre": ["made", "pair"],
+                       "gri": ["hour"]}[name[:3]]
                 pd.concat([live, mine]).drop_duplicates(key).to_csv(SITE / "data" / name, index=False)
                 shutil.copyfile(SITE / "data" / name, ROOT / name)      # the PC copy catches up too
             else:

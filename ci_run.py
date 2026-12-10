@@ -19,7 +19,8 @@ if __name__ == "__main__":
     out.mkdir(exist_ok=True)
     for f in SITE.glob("*.html"):
         shutil.copyfile(f, out / f.name)
-    for name in ("rtk_now_history.csv", "turb_history.csv", "pred_history.csv"):   # pred: scorecard.py, if on
+    for name in ("rtk_now_history.csv", "turb_history.csv", "pred_history.csv",   # pred: scorecard.py, if on
+                 "grid_history.csv"):                                             # grid: skymap.py, if on
         if (SITE / "data" / name).exists():
             shutil.copyfile(SITE / "data" / name, ROOT / name)
     os.chdir(ROOT)
