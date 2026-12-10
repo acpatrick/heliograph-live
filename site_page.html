@@ -17,30 +17,43 @@ setTimeout(function due() { if (!document.hidden) return location.reload();
  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<!-- state and country outlines (topojson) and the smoothed 40% outline (d3-contour); the outlines themselves are
+     fetched after the page shows, so a slow CDN only delays the lines, never the answer -->
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js" integrity="sha384-Ukv1p/xTma6P4/2bY5KzWBw+ydSpXmhCMtyciIQVDJ1RmOxtCYNMF1uXT9T63H67" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js" integrity="sha384-VpKMdU+TlpggHFip46tJ/xkFUs8NFBwLqUMo3+3uiu411lU6eUQYsHVU+JFpA5ja" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-contour@4.0.2/dist/d3-contour.min.js" integrity="sha384-ULvy/kM7pqaUDdpGLhxvgwC7kwtteOvp2qVeppW5E4Uo8Jfr8t7igC4km1rNKpop" crossorigin=""></script>
 <style>{{FONTS}}
-/* Heliograph: answer first. One question (will RTK work at my spot, now and in the next two days), answered in
-   words at the top; the national map is the context beside it (desktop) or under it (phone). */
-:root{--ink:#eef0f6;--mute:#9da3b4;--faint:#646a7c;--line:#232836;--bg:#090a0f;--pane:#0f1118;--raise:#171a24;--hover:#1c2030;
- --warn:#ff9f5a;--sun:#ffc23d;--aurora:#a77bf0;--good:#0aac23;--slow:#fbb315;--bad:#dc3c3d;--quiet:#262c3b;--panel:440px}
+/* Heliograph map redesign (2026-12-10, ROADMAP "Map redesign"): the map is the page. Full-bleed sky over North
+   America (NOAA GloTEC), the aurora edge, trouble painted on top only when it's above normal, and the test sites;
+   the answer floats over it in a card (desktop) or comes first above a short map (phone). */
+:root{--ink:#eef0f6;--mute:#9da3b4;--faint:#6a7085;--line:rgba(255,255,255,.09);--bg:#04060c;--pane:#0f1118;--raise:rgba(255,255,255,.05);--hover:#1c2030;
+ --warn:#ff9f5a;--sun:#ffc23d;--aurora:#a77bf0;--good:#3ee08f;--slow:#fbb315;--bad:#ff5a5f;--quiet:#262c3b;--panel:360px;
+ --glass:rgba(10,13,22,.76);--edge:#6dffbf}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
  font:15px/1.45 "Atkinson Hyperlegible","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 button,input{font:inherit;color:inherit}
 a{color:var(--sun);text-underline-offset:3px;text-decoration-color:rgba(255,194,61,.45)}
 .num{font-variant-numeric:tabular-nums}
-body{display:grid;grid-template-columns:var(--panel) 1fr;grid-template-rows:auto 1fr;grid-template-areas:'topbar map' 'panel map';height:100vh;overflow:hidden}
-#topbar{grid-area:topbar;background:var(--pane);border-right:1px solid var(--line)} #panel{grid-area:panel} #mapwrap{grid-area:map}
+body{position:relative;height:100vh;overflow:hidden}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.45)}
+#mapwrap{position:fixed;inset:0}
+#panel{position:absolute;left:16px;top:16px;width:var(--panel);max-height:calc(100vh - 32px);z-index:1000;overflow-y:auto;overscroll-behavior:contain;padding-bottom:16px;scrollbar-width:thin;scrollbar-color:#2a3042 transparent}
 
 /* ---------- the answer panel */
-#panel{overflow-y:auto;background:var(--pane);border-right:1px solid var(--line);display:flex;flex-direction:column}
-.top{display:flex;align-items:center;gap:8px;padding:16px 22px 12px;font-size:13.5px;color:var(--mute)}
+.top{display:flex;align-items:center;gap:8px;padding:14px 20px 4px;font-size:13.5px;color:var(--mute)}
 .top .home{color:var(--ink);font-weight:600;text-decoration:none}
 .top nav{margin-left:auto;display:flex;gap:16px} .top nav a{color:var(--mute);text-decoration:none} .top nav a:hover{color:var(--sun)}
-section{padding:0 22px}
-.where{display:flex;align-items:baseline;gap:5px;margin:8px 0 0;font-size:14.5px;color:var(--mute);min-width:0}
-.where span{white-space:nowrap} .where b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.where button{margin-left:auto;background:none;border:0;padding:0 0 0 10px;color:var(--sun);cursor:pointer;font-size:13.5px;flex:none}
-.word{font-size:42px;font-weight:700;letter-spacing:-.02em;line-height:1.05;margin:6px 0 0;color:var(--c,var(--ink))}
+section{padding:0 20px}
+.where{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 5px;margin:8px 0 0;font-size:14.5px;color:var(--mute);min-width:0}
+.where span{white-space:nowrap} .where b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:100%}
+.spotrow{display:flex;align-items:center;gap:10px;margin:3px 0 0} .spotrow:has(> [hidden]:first-child + [hidden]){display:none}
+.acts{margin-left:auto;display:flex;gap:14px} .acts[hidden]{display:none}
+.acts button{background:none;border:0;padding:0;color:var(--sun);cursor:pointer;font-size:13.5px}
+.remember{display:flex;align-items:center;gap:7px;margin:0;font-size:12.5px;color:var(--faint);cursor:pointer;width:max-content} .remember[hidden]{display:none}
+.remember input{accent-color:var(--sun);margin:0}
+.where button{background:none;border:0;padding:0 0 0 10px;color:var(--sun);cursor:pointer;font-size:13.5px;flex:none}
+.word{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.05;margin:6px 0 0;color:var(--c,var(--ink))}
 .say{font-size:16.5px;margin:12px 0 0;color:var(--ink)}
 .because{color:var(--mute);margin:8px 0 0;font-size:14.5px}
 .trust{margin:14px 0 0;font-size:13px;color:var(--faint)} .trust b{color:var(--mute);font-weight:600}
@@ -98,34 +111,67 @@ details.why summary{cursor:pointer;color:var(--mute);font-size:13.5px} details.w
 #why div{display:grid;grid-template-columns:118px 1fr;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13.5px}
 #why dt{color:var(--faint)} #why dd{margin:0;color:var(--mute)} #why dd b{color:var(--ink);font-weight:600}
 #why dd .x{display:block;color:var(--faint);font-size:12.5px;margin-top:2px}
-footer{margin-top:auto;padding:26px 22px 18px;font-size:12.5px;color:var(--faint)}
+footer{padding:22px 20px 18px;font-size:12.5px;color:var(--faint)}
 footer .stale{color:var(--warn);display:none;margin-bottom:6px;font-size:13.5px}
 
-/* ---------- the national map */
-#mapwrap{position:relative;min-height:0}
-#map{position:absolute;inset:0;background:#0b0c11}
-.chip{position:absolute;top:14px;left:14px;z-index:500;background:var(--pane);border:1px solid var(--line);border-radius:10px;padding:10px 14px;
- box-shadow:0 6px 24px rgba(0,0,0,.45);max-width:calc(100% - 28px)}
-.chip .lab{font-size:12.5px;color:var(--faint)}
-.chip .big{font-size:22px;font-weight:650;letter-spacing:-.02em;margin-top:2px}
-.chip .sm{font-size:13px;color:var(--mute);margin-top:1px}
-#legend{position:absolute;left:14px;bottom:14px;z-index:400;background:var(--pane);border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-size:12.5px;color:var(--mute);box-shadow:0 6px 24px rgba(0,0,0,.45)}
-#legend .k{display:flex;align-items:center;gap:7px;margin:2px 0}
-#legend .k i{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 1.5px var(--bg)}
-#legend .bar{width:170px;height:8px;border-radius:4px;margin:4px 0 2px}
-#legend .ends{display:flex;justify-content:space-between;color:var(--faint)}
-#legend .sep{border-top:1px solid var(--line);margin:7px 0 5px}
-.leaflet-container{font:inherit;background:#0b0c11}
-.leaflet-control-attribution{background:rgba(9,10,15,.75)!important;color:var(--faint);font-size:11px}
+/* ---------- the verdict card's extras */
+.seg{display:flex;gap:4px;background:var(--raise);border-radius:10px;padding:4px;margin:0 0 10px}
+.seg button{flex:1;background:none;border:0;padding:7px 0;border-radius:7px;font-size:13.5px;color:#aab0c2;cursor:pointer}
+.seg button.on{background:var(--ink);color:#0a0d16;font-weight:700} .seg button:not(.on):hover{color:var(--ink)}
+.natrow{display:flex;gap:14px;margin:14px 0 0;padding:12px 0 0;border-top:1px solid var(--line)}
+.natrow div{flex:auto;font-size:12.5px;color:var(--mute);line-height:1.3;white-space:nowrap} .natrow b{display:block;font-size:16px;color:var(--ink);margin-top:3px;font-weight:700}
+.natlab{font-size:12px;color:var(--faint);margin:16px 0 -6px}
+.moreb{display:block;width:100%;margin:14px 0 0;background:var(--raise);border:1px solid var(--line);border-radius:9px;padding:9px 12px;color:var(--ink);font-size:13.5px;cursor:pointer;text-align:left}
+.moreb:hover{border-color:#3a4152} .moreb span{float:right;color:var(--sun)}
+
+/* ---------- the map: sky, aurora edge, trouble, test sites */
+#map{position:absolute;inset:0;background:var(--bg)}
+.leaflet-container{font:inherit;background:var(--bg)}
+.p-aurora{filter:drop-shadow(0 0 5px #3dffa8) drop-shadow(0 0 12px rgba(61,255,168,.5))}
+.p-outline{filter:drop-shadow(0 0 6px rgba(255,255,255,.75))}
+.dot i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%}
+.d-ok i{width:6px;height:6px;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.13),0 0 9px 2px rgba(255,255,255,.4)}
+.d-slow i{width:9px;height:9px;background:#ffb23e;box-shadow:0 0 0 3px rgba(255,178,62,.2),0 0 10px 3px rgba(255,178,62,.5)}
+.d-bad i{width:9px;height:9px;background:#ff4d6a;border-radius:1.5px;transform:translate(-50%,-50%) rotate(45deg);box-shadow:0 0 0 1.5px #04060c,0 0 0 3px rgba(255,255,255,.55),0 0 12px 4px rgba(255,77,106,.55)}
+.d-fault i{width:8px;height:8px;border:2px solid #8aa0b8;background:rgba(4,6,12,.6)}
+.leaflet-marker-icon.dot{cursor:pointer}
+#test{position:absolute;z-index:500;top:16px;right:70px;padding:8px 12px;font-size:12.5px;color:var(--warn);max-width:420px}
+#strip{position:absolute;z-index:500;left:calc(var(--panel) + 32px);bottom:16px;width:min(500px,calc(100vw - var(--panel) - 360px));padding:12px 16px 10px}
+#strip .t{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:#c9cede}
+#strip .t span:last-child{color:var(--faint);font-size:12px;text-align:right}
+#bars{display:flex;align-items:flex-end;gap:2px;height:34px;margin-top:9px}
+#bars i{flex:1;border-radius:2px;min-height:3px;background:#232c42}
+#bars i.gone{background:none;border:1px dashed #262d40;height:100%!important}
+#bars i.cur{box-shadow:0 0 0 1.5px var(--sun)}
+#sticks{display:flex;justify-content:space-between;font-size:11px;color:var(--faint);margin-top:5px}
+#legend{position:absolute;z-index:500;right:16px;bottom:16px;width:286px;padding:12px 16px;font-size:12.5px;color:#aab0c2}
+#legend .k{display:flex;align-items:center;gap:9px;margin:6px 0} #legend .k svg{flex:none} #legend .k span{flex:1}
+#legend .ks{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:2px 0 6px} #legend .ks span{display:flex;align-items:center;gap:7px}
+#legend .ramp{height:7px;border-radius:4px;margin:6px 0 3px}
+#legend .ends{display:flex;justify-content:space-between;font-size:11px;color:var(--faint)}
+#legend .src{color:var(--faint)} #segwrap[hidden]{display:none} #legend .gap{margin-top:10px}
+#keyb{display:flex;justify-content:space-between;align-items:baseline;width:100%;background:none;border:0;padding:2px 0;font-size:12.5px;color:#c9cede;cursor:pointer}
+#keyb span{color:var(--faint);font-size:12px} #keyb:hover span{color:var(--ink)}
+#legend.shut #legkeys{display:none} #legkeys{margin-top:6px}
+.leaflet-control-attribution{background:rgba(4,6,12,.6)!important;color:var(--faint);font-size:10.5px}
 .leaflet-control-attribution a{color:var(--faint)}
-.leaflet-bar a{background:var(--pane);color:var(--ink);border-color:var(--line)} .leaflet-bar a:hover{background:var(--hover)}
-.leaflet-bar{border:1px solid var(--line)!important}
+.leaflet-bar a{background:var(--glass);color:var(--ink);border-color:var(--line)} .leaflet-bar a:hover{background:var(--hover)}
+.leaflet-bar{border:1px solid var(--line)!important} .leaflet-bar a.homebtn{display:flex;align-items:center;justify-content:center}
 .leaflet-tooltip.tip{background:var(--pane);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:6px 10px;box-shadow:0 6px 24px rgba(0,0,0,.5);font-size:13px}
 .leaflet-tooltip.tip:before{display:none} .tip .m{color:var(--mute)}
-#ttl{position:fixed;z-index:700;pointer-events:none;background:var(--pane);border:1px solid var(--line);border-radius:7px;padding:5px 9px;font-size:12.5px;display:none;white-space:nowrap}
+#ttl{position:fixed;z-index:1100;pointer-events:none;background:var(--pane);border:1px solid var(--line);border-radius:7px;padding:5px 9px;font-size:12.5px;display:none;white-space:nowrap}
+#ttl .m{color:var(--faint)}
+
+/* ---------- Next 2 days and the scorecard: a drawer on desktop, in the page on phones */
+#more{position:fixed;top:0;right:0;bottom:0;width:420px;max-width:100vw;z-index:1050;background:var(--pane);border-left:1px solid var(--line);
+ transform:translateX(100%);transition:transform .2s;overflow-y:auto;box-shadow:-10px 0 30px rgba(0,0,0,.45);padding-bottom:20px}
+body.more #more{transform:none}
+#more .x{position:sticky;top:0;display:flex;justify-content:flex-end;padding:10px 10px 0;z-index:1}
+#more section:not([hidden]) ~ section h3:first-child{margin-top:30px} #more h3{margin-top:0}
+#morex{background:var(--raise);border:1px solid var(--line);border-radius:50%;width:32px;height:32px;cursor:pointer;font-size:17px;line-height:1;color:var(--ink)} #morex:hover{border-color:var(--sun);color:var(--sun)}
 
 /* ---------- About, slid over the map */
-#drawer{position:fixed;top:0;right:0;bottom:0;width:420px;max-width:100vw;z-index:900;background:var(--pane);border-left:1px solid var(--line);
+#drawer{position:fixed;top:0;right:0;bottom:0;width:420px;max-width:100vw;z-index:1060;background:var(--pane);border-left:1px solid var(--line);
  transform:translateX(100%);transition:transform .2s;overflow-y:auto;box-shadow:-10px 0 30px rgba(0,0,0,.45)}
 body.open #drawer{transform:none}
 #drawer .x{position:sticky;top:0;display:flex;justify-content:flex-end;padding:10px 10px 0}
@@ -163,12 +209,18 @@ body.open #drawer{transform:none}
 .about .more p{font-size:12.5px} .about .more b{color:var(--ink);font-weight:600}
 
 @media (max-width:860px){
+ /* phones: the answer first, then a short map, its key and the 48 h strip under it (moved there by placeKeys, so
+    nothing covers the map), then the rest */
  body{display:flex;flex-direction:column;height:auto;overflow:auto}
- #topbar{border-right:0;order:0} #mapwrap{order:1;flex:none;height:40vh;min-height:280px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
- #panel{border-right:0;overflow:visible;order:2} .where{margin-top:18px}
+ #panel{display:contents}
+ #topbar{order:0} #answer{order:1} #mapwrap{order:2;position:relative;inset:auto;flex:none;height:min(50vh,max(300px,80vw));margin-top:18px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+ #more{order:4;position:static;transform:none;width:auto;border:0;box-shadow:none;background:none;overflow:visible} #more .x,.moreb{display:none}
+ #more h3,#more section:not([hidden]) ~ section h3:first-child{margin-top:30px}
  .word{font-size:36px}
- #legend{display:none}
- .chip{top:10px;left:10px;padding:7px 11px;border-radius:8px} .chip .lab{font-size:11.5px} .chip .big{font-size:16px;margin-top:0} .chip .sm{display:none}
+ #legend,#strip{order:3;position:static;width:auto;margin:12px 16px 0}
+ #keyb{display:none} #legend.shut #legkeys{display:block} #legkeys{margin-top:0}
+ #strip{padding:10px 14px 9px} #strip .t span:last-child{display:none} #bars{height:26px}
+ #test{left:10px;right:58px;top:10px}
 }
 /* fingers (2026-12-09): taps at least ~44 px tall without changing the look; the padding grows, the negative margin
    keeps the layout where it was */
@@ -176,30 +228,49 @@ body.open #drawer{transform:none}
  .top .home,.top nav a{display:inline-block;padding:12px 0;margin:-12px 0}
  .top nav{gap:18px}
  details.why summary{padding:12px 0;margin:-12px 0}
- .where button{padding:12px 0 12px 14px;margin:-12px 0}
+ .acts button{padding:12px 0 12px 14px;margin:-12px 0} .remember{padding:12px 0;margin:-12px 0}
  .uses{gap:8px} .uses button{min-height:40px;padding:8px 14px}
  #x{width:44px;height:44px}
  .leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px}
 }
 </style></head><body>
 
-<header id=topbar><div class=top>
+<aside id=panel class=glass>
+ <header id=topbar><div class=top>
   <svg width=15 height=15 viewBox="0 0 16 16" aria-hidden=true><circle cx=8 cy=8 r=3.2 fill=none stroke="#ffc23d" stroke-width=1.6 /><path d="M8 1v2.2M8 12.8V15M1 8h2.2M12.8 8H15M3.1 3.1l1.5 1.5M11.4 11.4l1.5 1.5M3.1 12.9l1.5-1.5M11.4 4.6l1.5-1.5" stroke="#ffc23d" stroke-width=1.4 stroke-linecap=round /></svg>
   <a class=home href="index.html">Heliograph</a>
   <nav><a href="guide-is-it-the-sky.html">Is it the sky?</a><a href="storms.html">Past storms</a><a href="#about" id=about>About</a></nav>
  </div></header>
-<aside id=panel>
 
- <section>
-  <div class=where><span>Right now</span><b id=place></b><button id=change hidden>Change spot</button></div>
+ <section id=answer>
+  <div class=where><span>Right now</span><b id=place></b></div>
+  <div class=spotrow><label class=remember id=remrow hidden><input type=checkbox id=rem> Open here next time</label><span class=acts id=acts hidden><button id=change>Change spot</button><button id=whole>Whole country</button></span></div>
   <div class=word id=word></div>
   <p class=say id=say></p>
   <p class=because id=because></p>
   <div id=extra></div>
-  <p class=sats id=sats hidden></p>
-  <div class=report id=report hidden></div>
   <form id=f><input id=q placeholder="Your address, town or ZIP" autocomplete=street-address inputmode=search aria-label="Address, town or ZIP code"><button type=button class=btn id=me>Locate me</button></form>
   <div id=err></div>
+  <div class=natlab id=natlab hidden>Across the country</div>
+  <div class=natrow id=natrow></div>
+  <button type=button class=moreb id=moreb>Next 2 days and more <span>&rsaquo;</span></button>
+ </section>
+</aside>
+
+<main id=mapwrap>
+ <div id=map></div>
+ <div class=glass id=test hidden></div>
+ <div class=glass id=strip hidden></div>
+ <div class=glass id=legend><div id=segwrap><div class=seg id=seg role=group aria-label="The map shows"><button type=button data-k=p0 class=on>Now</button><button type=button data-k=p2>In 2 hours</button></div></div><button type=button id=keyb aria-expanded=true aria-controls=legkeys>Map key <span>Hide</span></button><div id=legkeys></div></div>
+</main>
+
+<aside id=more aria-label="Next 2 days and more"><div class=x><button id=morex aria-label=Close>&times;</button></div>
+ <section id=todosec hidden>
+  <h3>What to do</h3>
+  <div class=uses id=uses aria-label="I use RTK for"></div>
+  <ul class=todo id=todo></ul>
+  <details class=why><summary>Why we say this</summary><dl id=why></dl></details>
+  <div class=report id=report hidden></div>
  </section>
 
  <section>
@@ -209,13 +280,7 @@ body.open #drawer{transform:none}
   <div class=olkey><span><i style="background:var(--quiet)"></i>Normal</span><span><i style="background:var(--slow)"></i>Storm: some slow fixes</span><span><i style="background:var(--bad)"></i>Strong storm</span></div>
   <p class=fine>From NOAA's storm forecast for the whole country, in 3-hour blocks, your time. Storm timing is often off by hours.</p>
   <div class=cme id=cme></div>
- </section>
-
- <section id=todosec hidden>
-  <h3>What to do</h3>
-  <div class=uses id=uses aria-label="I use RTK for"></div>
-  <ul class=todo id=todo></ul>
-  <details class=why><summary>Why we say this</summary><dl id=why></dl></details>
+  <p class=sats id=sats hidden></p>
  </section>
 
  <section id=scoresec hidden>
@@ -229,12 +294,6 @@ body.open #drawer{transform:none}
 
  <footer><div class=stale id=stale></div><span id=asof></span> Free information, not a guarantee.</footer>
 </aside>
-
-<main id=mapwrap>
- <div id=map></div>
- <div class=chip id=natl></div>
- <div id=legend></div>
-</main>
 
 <aside id=drawer aria-live=polite><div class=x><button id=x aria-label=Close>&times;</button></div><div id=body></div></aside>
 <div id=ttl></div>
@@ -250,8 +309,8 @@ body.open #drawer{transform:none}
  </div>
  <h3>How it works</h3>
  <ol class=steps>
-  <li><b>We test real RTK every hour</b><span>NOAA runs hundreds of GPS reference stations. We take two that are a few miles apart, treat one as your base and the other as your tractor, and check whether the "tractor" can hold a fix accurate to about 4 inches. We do this at 45 places. A dot is green when the fix held for most of the last 15 minutes.</span></li>
-  <li><b>We watch what breaks it</b><span>Solar storms stir up the upper atmosphere, and those ripples scramble GPS signals. About 400 stations measure them every hour, most of them NOAA's, plus EarthScope's in the West: that's the purple on the map. We also use NOAA's map of the whole upper atmosphere, updated every 10 minutes, and watch the solar wind headed for Earth and NOAA's storm forecast.</span></li>
+  <li><b>We test real RTK every hour</b><span>NOAA runs hundreds of GPS reference stations. We take two that are a few miles apart, treat one as your base and the other as your tractor, and check whether the "tractor" can hold a fix accurate to about 4 inches. We do this at 45 places. A dot is white when the fix held for most of the last 15 minutes.</span></li>
+  <li><b>We watch what breaks it</b><span>Solar storms stir up the upper atmosphere, and those ripples scramble GPS signals. About 400 stations measure them every hour, most of them NOAA's, plus EarthScope's in the West: that's the violet haze on the map. We also use NOAA's map of the whole upper atmosphere, updated every 10 minutes (the blue sky layer on the map: thick by day, thin at night), its aurora forecast, and watch the solar wind headed for Earth and NOAA's storm forecast.</span></li>
   <li><b>We turn it into an answer for your spot</b><span>A model weighs all of that, plus how far you are from the nearest test site and how far north you are. We checked it against past storms it never saw: when it says 3 in 10, about 3 in 10 test sites really were failing.</span></li>
  </ol>
  <h3>How much to trust it</h3>
@@ -274,7 +333,7 @@ body.open #drawer{transform:none}
  <details class=more><summary>Privacy, sources and fine print</summary>
   <p><b>Privacy.</b> Your spot is remembered on this device only. ZIP codes, towns and counties are looked up inside this page and never leave your browser. A street address is looked up through OpenStreetMap (address search &copy; OpenStreetMap contributors). We count visits anonymously with Cloudflare Web Analytics: no cookies, nothing that identifies you.</p>
   <p><b>Limits.</b> Our test sites fail about 1 hour in 30 even on calm days. That comes from how we test (free RTK software on NOAA reference stations), not from the sky, so near that level we just say normal. Our tests run GPS+GLONASS RTK with partial fixing, the way many current receivers fix. Until December 3, 2026 we used an older, stricter setup, which had about 5% more failing hours in G1 to G3 storms. NOAA's storm forecast often misses the timing by hours, and most solar eruption warnings fizzle.</p>
-  <p><b>Sources.</b> GPS station data, upper-atmosphere maps (GloTEC), storm levels, forecasts and solar wind: NOAA. More western station data: EarthScope Consortium, through the NSF GAGE Facility. Solar eruption forecasts: NASA. GPS satellite outage notices: U.S. Coast Guard Navigation Center (CelesTrak's copy as a backup). Town, county and ZIP centers: US Census. Map tiles: Esri. Typeface: Atkinson Hyperlegible (Braille Institute, SIL Open Font License). Built with AI-assisted code (Claude).</p>
+  <p><b>Sources.</b> GPS station data, upper-atmosphere maps (GloTEC), the aurora edge (OVATION), storm levels, forecasts and solar wind: NOAA. More western station data: EarthScope Consortium, through the NSF GAGE Facility. Solar eruption forecasts: NASA. GPS satellite outage notices: U.S. Coast Guard Navigation Center (CelesTrak's copy as a backup). Town, county and ZIP centers: US Census. Place names: Esri. State and country outlines: US Census Bureau (us-atlas), Natural Earth. Typeface: Atkinson Hyperlegible (Braille Institute, SIL Open Font License). Built with AI-assisted code (Claude).</p>
   <p><b>No guarantee.</b> Free information, not a warranty. The NOAA stations we test aren't your receiver, so always check your own equipment before relying on it for work that has to be right.</p>
  </details>
  <p class=fine style="margin-top:14px">Heliograph is a Perilune project, alongside <a href="https://acpatrick.github.io/cutline/">Cutline</a>, a map of forest clearing in Virginia. Questions, press or partnerships: <a href="mailto:perilune.gps@gmail.com">perilune.gps@gmail.com</a>.</p>
@@ -295,20 +354,203 @@ const km = (a, b, c, d) => Math.hypot((a - c) * 111, (b - d) * 111 * Math.cos(a 
 const VCOL = {good: 'var(--good)', slow: 'var(--slow)', wait: 'var(--bad)'};
 const live = D.pairs.filter(p => LIVE.has(p.status)), bad = live.filter(p => p.status === 'failing' || p.status === 'degraded');
 
-// ---------- the map (context: the whole country)
-const map = L.map('map', {zoomSnap: .25, zoomControl: false, minZoom: 3, worldCopyJump: true});   // phones: map is at the top now, dragging it is fine
-L.control.zoom({position: 'bottomright'}).addTo(map);
+// ---------- the national status (the card, the map's notes and the strip all use it)
+const share = bad.length / Math.max(1, live.length);
+// on a quiet day a few failing test sites are almost always station faults, not the sky: ask for more before saying 'trouble'
+const quietSky = D.kp == null || D.kp < 4;
+const natWord = share >= .3 || (D.kp != null && D.kp >= 7) ? 'Widespread trouble' : share >= (quietSky ? .2 : .1) || (D.kp != null && D.kp >= 5) ? 'Some trouble' : 'Working normally';
+const natV = natWord === 'Working normally' ? 'good' : natWord === 'Some trouble' ? 'slow' : 'wait';
+const okN = live.filter(p => p.status === 'ok').length;
+
+// ---------- the map: the sky GPS signals cross (always), the aurora edge, trouble on top only where it's above
+// normal, and the test sites. Leaflet keeps zoom, search and city names when zoomed in; the layers are images in
+// Mercator rows so they line up at every zoom.
+const map = L.map('map', {zoomSnap: .25, zoomControl: false, minZoom: 3, maxZoom: 11, maxBoundsViscosity: 1});
+L.control.zoom({position: 'topright'}).addTo(map);
 map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
-const esri = s => `https://server.arcgisonline.com/ArcGIS/rest/services/${s}/MapServer/tile/{z}/{y}/{x}`;
-L.tileLayer(esri('Canvas/World_Dark_Gray_Base'), {maxNativeZoom: 16, maxZoom: 18, attribution: 'Map &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'}).addTo(map);
-map.createPane('labels').style.zIndex = 420; map.getPane('labels').style.pointerEvents = 'none';
-L.tileLayer(esri('Canvas/World_Dark_Gray_Reference'), {maxNativeZoom: 16, maxZoom: 18, pane: 'labels'}).addTo(map);
-if (D.turb) L.imageOverlay('data:image/png;base64,' + D.turb.png, D.turb.bounds, {opacity: .9, interactive: false}).addTo(map);
-const home = L.latLngBounds([[25.2, -123.8], [48.9, -67.6]]);
-const fitHome = () => map.fitBounds(home, {paddingTopLeft: [20, $('natl').offsetHeight + 30], paddingBottomRight: [20, 20], animate: false});
+const pane = (n, z, cls) => { const p = map.createPane(n); p.style.zIndex = z; p.style.pointerEvents = 'none'; if (cls) p.classList.add(cls); return p; };
+pane('sky', 210); pane('land', 220); pane('turb', 230); pane('dim', 240); pane('risk', 250); pane('outline', 260, 'p-outline');
+pane('lines', 270); pane('aurora', 280, 'p-aurora'); pane('labels', 420);
 map.createPane('dots').style.zIndex = 450;
-// a test site is named after its nearest town once the place lists are loaded (a search or a picked spot loads them;
-// hovering alone doesn't fetch the 1.6 MB list), with the station codes kept small for anyone who knows them
+const esri = s => `https://server.arcgisonline.com/ArcGIS/rest/services/${s}/MapServer/tile/{z}/{y}/{x}`;
+// city and road names only once zoomed in to a region: the national view is the sky, not a basemap
+L.tileLayer(esri('Canvas/World_Dark_Gray_Reference'), {minZoom: 6, maxNativeZoom: 16, maxZoom: 18, pane: 'labels',
+  attribution: 'Labels &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors &middot; outlines: US Census, Natural Earth'}).addTo(map);
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function ramp(stops) { return v => { if (v <= stops[0][0]) return stops[0][1]; for (let i = 1; i < stops.length; i++) if (v <= stops[i][0]) {
+  const t = (v - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]); return stops[i - 1][1].map((x, k) => lerp(x, stops[i][1][k], t)); } return stops.at(-1)[1]; }; }
+// the sky over GPS: total electron content, thin (dark) to thick (bright cyan). Fixed scale, bright enough that a
+// winter morning shows the day/night split (the concept's first try was flat navy)
+const SKY = ramp([[3, [...hex('#060a16'), 1]], [7, [...hex('#0c1a40'), 1]], [12, [...hex('#173478'), 1]], [17, [...hex('#2153a6'), 1]], [22, [...hex('#2d7fc4'), 1]], [28, [...hex('#45a9d6'), 1]], [36, [...hex('#7cd3e2'), 1]], [48, [...hex('#c3f1f2'), 1]]]);
+// trouble: nothing under 12% (normal days sit at 1-5% everywhere), amber to red above it
+const RISK = ramp([[0, [...hex('#0a1020'), 0]], [12, [...hex('#f5b041'), 0]], [18, [...hex('#f5b041'), .55]], [30, [...hex('#f08a3a'), .72]], [40, [...hex('#ea5a3d'), .82]], [65, [...hex('#e0365e'), .9]], [90, [...hex('#ff5f95'), .95]]]);
+const RISK_MIN = 12, WAIT = 40;
+const mercY = lat => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+const latOfY = y => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI;
+function paint(b, w, sample, color, fade = 0) {   // an image (data URL) w px wide over bounds b, rows evenly spaced in Mercator; fade: soft edge, share of width
+  const [[s, wl], [n, e]] = b, y0 = mercY(s), y1 = mercY(n), h = Math.max(2, Math.round(w * (y1 - y0) / ((e - wl) * Math.PI / 180)));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const o = cv.getContext('2d'), img = o.createImageData(w, h);
+  for (let y = 0; y < h; y++) { const lat = latOfY(y1 - (y + .5) / h * (y1 - y0));
+    for (let x = 0; x < w; x++) { const v = sample(lat, wl + (x + .5) / w * (e - wl)); if (v == null) continue;
+      const c = color(v); if (!c || !c[3]) continue; const i = (y * w + x) * 4;
+      const f = !fade ? 1 : Math.min(1, x / (fade * w), (w - 1 - x) / (fade * w), y / (fade * w), (h - 1 - y) / (fade * w));
+      img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = c[3] * 255 * f * f * (3 - 2 * f); } }
+  o.putImageData(img, 0, 0);
+  return cv.toDataURL();
+}
+const overlay = (b, w, sample, color, paneName, fade = 0) => L.imageOverlay(paint(b, w, sample, color, fade), b, {pane: paneName, interactive: false});
+// an image inside an SVG renderer, so it can share the lower 48's clip path (smooth coasts and lakes when zoomed in,
+// not the chance grid's 0.25-degree steps)
+const NS = 'http://www.w3.org/2000/svg';
+const SvgImage = L.Layer.extend({
+  initialize(url, b, renderer) { this._url = url; this._b = L.latLngBounds(b); this._r = renderer; },
+  onAdd() { if (!this._el) { this._el = document.createElementNS(NS, 'image'); this._el.setAttribute('href', this._url); this._el.setAttribute('preserveAspectRatio', 'none'); }
+    this._r._rootGroup.insertBefore(this._el, this._r._rootGroup.firstChild); this._place(); },
+  onRemove() { this._el.remove(); },
+  getEvents() { return {zoomend: this._place, viewreset: this._place}; },
+  _place() { const a = this._map.latLngToLayerPoint(this._b.getNorthWest()), z = this._map.latLngToLayerPoint(this._b.getSouthEast());
+    for (const [k, v] of [['x', a.x], ['y', a.y], ['width', z.x - a.x], ['height', z.y - a.y]]) this._el.setAttribute(k, v); }
+});
+// the sky grid (skymap.sky: 2.5 x 5 deg, rows from the south), gaps filled from neighbors, sampled with a smooth
+// (Catmull-Rom) curve so the 5-degree cells don't show
+let SKYA = null;
+if (D.sky) { const G = D.sky; let a = G.v.map(x => x == null ? NaN : x);
+  for (let pass = 0; pass < 30 && a.some(Number.isNaN); pass++) { const b = a.slice();
+    for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) { if (!Number.isNaN(a[r * G.cols + c])) continue;
+      const nb = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].filter(([y, x]) => y >= 0 && x >= 0 && y < G.rows && x < G.cols).map(([y, x]) => a[y * G.cols + x]).filter(v => !Number.isNaN(v));
+      if (nb.length) b[r * G.cols + c] = nb.reduce((s, v) => s + v, 0) / nb.length; }
+    a = b; }
+  SKYA = a; }
+const cr = (p0, p1, p2, p3, t) => p1 + .5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
+function skyAt(lat, lon) {
+  if (!SKYA) return null; const G = D.sky, fy = (lat - G.lat0) / G.dlat, fx = (lon - G.lon0) / G.dlon;
+  if (fy < -1 || fx < -1 || fy > G.rows || fx > G.cols) return null;
+  const y = Math.floor(fy), x = Math.floor(fx), at = (r, c) => SKYA[Math.min(G.rows - 1, Math.max(0, r)) * G.cols + Math.min(G.cols - 1, Math.max(0, c))];
+  const row = r => cr(at(r, x - 1), at(r, x), at(r, x + 1), at(r, x + 2), fx - x);
+  return Math.max(0, cr(row(y - 1), row(y), row(y + 1), row(y + 2), fy - y));
+}
+const SKYB = D.sky ? L.latLngBounds([[D.sky.lat0 - D.sky.dlat / 2, D.sky.lon0 - D.sky.dlon / 2], [D.sky.lat0 + (D.sky.rows - .5) * D.sky.dlat, D.sky.lon0 + (D.sky.cols - .5) * D.sky.dlon]])
+  : L.latLngBounds([[10, -145], [65, -50]]);
+if (D.sky) overlay([[SKYB.getSouth(), SKYB.getWest()], [SKYB.getNorth(), SKYB.getEast()]], 380, skyAt, SKY, 'sky', .03).setOpacity(.62).addTo(map);
+// no zooming out past the sky's box (user 2026-12-10: a blue box floating in black looked odd)
+function limits() { map.setMaxBounds(SKYB); map.setMinZoom(Math.max(3, map.getBoundsZoom(SKYB, true))); }
+
+// upper-air turbulence (the hourly ROTI map): faint violet wisps, as before but quieter, so the sky still reads
+const TG = D.turb ? Uint8Array.from(atob(D.turb.g), ch => ch.charCodeAt(0)) : null, ttl = $('ttl');
+const turbAt = (lat, lon) => { if (!TG) return null;
+  const r = Math.floor((D.turb.lat1 - lat) / D.turb.step), c = Math.floor((lon - D.turb.lon0) / D.turb.step);
+  if (r < 0 || c < 0 || r >= D.turb.rows || c >= D.turb.cols) return null;
+  const v = TG[r * D.turb.cols + c]; return v === 255 ? null : v; };
+const turbWord = v => v >= 30 ? 'rough, the kind that breaks RTK' : v >= 10 ? 'a little unsettled' : 'calm';
+if (D.turb) { const T = D.turb;
+  overlay([[T.lat1 - T.rows * T.step, T.lon0], [T.lat1, T.lon0 + T.cols * T.step]], T.cols, turbAt,
+    v => [190, 150, 255, Math.max(0, Math.min(.5, (v - 8) / 60))], 'turb').addTo(map); }
+
+// ---------- trouble: the tested chance (rtk_live) where it's above normal, smoothed; outline around 40%+
+let GRID = {};
+const chanceGrid = key => GRID[key] ||= Uint8Array.from(atob(D.chance[key]), ch => ch.charCodeAt(0));
+function smooth(key, k, sea = false) {   // box average over (2k+1)^2 cells of land; off land NaN, or with sea the land nearby
+  const g = D.chance.grid, a = chanceGrid(key), out = new Float32Array(a.length);
+  for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) { const i = r * g.cols + c;
+    if (a[i] === 255 && !sea) { out[i] = NaN; continue; } let s = 0, n = 0;
+    for (let dr = -k; dr <= k; dr++) for (let dc = -k; dc <= k; dc++) { const y = r + dr, x = c + dc;
+      if (y < 0 || x < 0 || y >= g.rows || x >= g.cols) continue; const v = a[y * g.cols + x]; if (v !== 255) { s += v; n++; } }
+    out[i] = n ? s / n : sea ? 0 : NaN; }
+  return out;
+}
+const TROUBLE = {}, OUTR = L.svg({pane: 'outline'}), RISKR = L.svg({pane: 'risk'});
+map.addLayer(OUTR); map.addLayer(RISKR);
+const area = ring => ring.reduce((s, [x, y], i) => { const [x2, y2] = ring[(i + 1) % ring.length]; return s + x * y2 - x2 * y; }, 0) / 2;
+function trouble(key) {     // {img, outline, peak} for 'p0' (now) or 'p2' (in 2 hours), built once each
+  if (TROUBLE[key]) return TROUBLE[key];
+  const g = D.chance.grid, sm = smooth(key, 3), wide = smooth(key, 3, true);   // storm chance is patchy: smooth it (concept lesson)
+  // sampled from the grid with the land's values carried a few cells out to sea, then clipped to the lower 48's
+  // outline (the clip path below), so coasts and lakes follow the map's lines instead of the grid's 0.25-degree steps
+  const src = wide;
+  const sample = (lat, lon) => { const fy = (lat - g.lat0) / g.step, fx = (lon - g.lon0) / g.step, y = Math.floor(fy), x = Math.floor(fx);
+    if (fy < -.5 || fx < -.5 || fy > g.rows - .5 || fx > g.cols - .5) return null;
+    let s = 0, w = 0;
+    for (const [dy, dx] of [[0, 0], [0, 1], [1, 0], [1, 1]]) { const yy = y + dy, xx = x + dx; if (yy < 0 || xx < 0 || yy >= g.rows || xx >= g.cols) continue;
+      const v = src[yy * g.cols + xx]; if (Number.isNaN(v)) continue; const ww = (dy ? fy - y : 1 - (fy - y)) * (dx ? fx - x : 1 - (fx - x)); s += v * ww; w += ww; }
+    return w ? s / w : null; };
+  const b = [[g.lat0 - g.step / 2, g.lon0 - g.step / 2], [g.lat0 + (g.rows - .5) * g.step, g.lon0 + (g.cols - .5) * g.step]];
+  let peak = 0; sm.forEach(v => { if (v > peak) peak = v; });
+  const img = peak >= RISK_MIN ? new SvgImage(paint(b, g.cols * 2, sample, RISK), b, RISKR) : null;
+  let rings = [];
+  if (window.d3 && d3.contours) {
+    // the grid padded with its own edge values, so an outline that reaches the grid's edge closes outside the
+    // lower 48 (where the clip hides it) instead of drawing a line along the border
+    const P = 8, W2 = g.cols + 2 * P, H2 = g.rows + 2 * P, vals = new Float64Array(W2 * H2);
+    for (let r = 0; r < H2; r++) for (let c = 0; c < W2; c++) {
+      const v = wide[Math.min(g.rows - 1, Math.max(0, r - P)) * g.cols + Math.min(g.cols - 1, Math.max(0, c - P))]; vals[r * W2 + c] = Number.isNaN(v) ? 0 : v; }
+    const con = d3.contours().size([W2, H2]).thresholds([WAIT])(vals)[0];
+    const toLL = ([x, y]) => [g.lat0 + (y - P - .5) * g.step, g.lon0 + (x - P - .5) * g.step];
+    for (const poly of con.coordinates) { if (Math.abs(area(poly[0])) < 90) continue;   // small islands dropped
+      rings.push(poly.map(ring => ring.map(toLL))); }
+  }
+  const outline = rings.length ? L.layerGroup(rings.map(r => L.polygon(r, {pane: 'outline', renderer: OUTR, color: '#fff', weight: 2, fill: false, interactive: false}))) : null;
+  return TROUBLE[key] = {img, outline, peak, n: rings.length};
+}
+let KEY = 'p0', SHOWN = null, DIM = null;
+function showTrouble(key) {
+  KEY = key; document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.k === key));
+  if (SHOWN) { SHOWN.img && map.removeLayer(SHOWN.img); SHOWN.outline && map.removeLayer(SHOWN.outline); }
+  if (!D.chance) { SHOWN = null; return; }
+  SHOWN = trouble(key); SHOWN.img && SHOWN.img.addTo(map); SHOWN.outline && SHOWN.outline.addTo(map);
+  // while anything is 40%+, dim the sky inside the U.S. so trouble takes focus
+  if (DIM) SHOWN.n ? DIM.addTo(map) : map.removeLayer(DIM);
+  legend();
+}
+document.querySelectorAll('#seg button').forEach(b => b.onclick = () => showTrouble(b.dataset.k));
+
+
+// ---------- state lines, coast, and everything outside the lower 48 dimmed (fetched after the page shows)
+const LOWER48 = id => !['02', '15', '72', '78', '60', '66', '69'].includes(id);
+// our own copies (site_extra: us-atlas 3.0.1, world-atlas 2.0.2), jsdelivr only if those fail; plain relative paths (the preview's <base href="../"> already points them at the site root; a '../' here went one level too far, 12-10)
+const CDN = 'https://cdn.jsdelivr.net/npm/', OWN = '';
+const getJSON = (own, cdn) => fetch(OWN + own).then(r => { if (!r.ok) throw r.status; return r.json(); }).catch(() => fetch(CDN + cdn).then(r => r.json()));
+if (window.topojson) Promise.all([getJSON('us-states-10m.json', 'us-atlas@3.0.1/states-10m.json'), getJSON('countries-110m.json', 'world-atlas@2.0.2/countries-110m.json')])
+  .then(([us, world]) => {
+    const nation = topojson.merge(us, us.objects.states.geometries.filter(g => LOWER48(g.id)));
+    // Canada and Mexico drawn like the U.S. (a map of only the lower 48 looked odd, user 2026-12-10); the U.S.
+    // borders come from the finer state outlines below, so other countries' lines skip the U.S.
+    const others = topojson.feature(world, world.objects.countries);
+    others.features = others.features.filter(f => !['840', '643', '010', '242'].includes(f.id));   // not the U.S.; Russia, Antarctica, Fiji cross the date line
+    L.geoJSON(others, {pane: 'lines', interactive: false, style: {color: '#fff', opacity: .22, weight: .9, fillColor: '#fff', fillOpacity: .03}}).addTo(map);
+    DIM = L.geoJSON(nation, {pane: 'dim', interactive: false, style: {stroke: false, fillColor: '#050810', fillOpacity: .62}});
+    if (SHOWN && SHOWN.n) DIM.addTo(map);
+    const clip = L.geoJSON(nation, {pane: 'outline', renderer: OUTR, interactive: false, style: {stroke: false}}).addTo(map);
+    const svg = OUTR._container, ns = 'http://www.w3.org/2000/svg', cp = document.createElementNS(ns, 'clipPath');
+    cp.id = 'us48'; svg.insertBefore(cp, svg.firstChild);
+    clip.eachLayer(l => cp.appendChild(l._path)); OUTR._rootGroup.setAttribute('clip-path', 'url(#us48)');
+    RISKR._rootGroup.setAttribute('clip-path', 'url(#us48)');   // same user space (layer points) in both renderers
+    L.geoJSON(topojson.mesh(us, us.objects.states, (a, b) => a !== b && LOWER48(a.id) && LOWER48(b.id)), {pane: 'lines', interactive: false, style: {color: '#fff', opacity: .2, weight: .8}}).addTo(map);
+    L.geoJSON(nation, {pane: 'lines', interactive: false, style: {color: '#fff', opacity: .42, weight: 1, fill: false}}).addTo(map);
+  }).catch(() => {});
+
+// ---------- the aurora edge (OVATION): where the chance of aurora reaches 5%. Storm trouble starts north of it.
+// Quiet days it's far up in Canada (a note gives the distance); in storms it comes down over the U.S. as a glowing line.
+const BORDER = lon => lon < -95 ? 49 : lon < -84 ? 48 : lon < -69 ? 45 : 47;   // rough U.S.-Canada border, enough for "how far north"
+const aurE = D.aurora ? D.aurora.edge : [];
+const aurUS = aurE.filter(([lo, la]) => lo >= -125 && lo <= -67);
+const aurGap = aurUS.some(([lo, la]) => la == null) && !aurUS.some(([lo, la]) => la != null) ? Infinity
+  : Math.min(...aurUS.filter(([lo, la]) => la != null).map(([lo, la]) => la - BORDER(lo)));
+const aurMi = aurGap <= 0 ? 0 : Math.round(aurGap * 69 / 50) * 50;
+const aurWords = !D.aurora ? null : aurGap === Infinity ? 'far north' : aurGap <= 0 ? 'Over the U.S.' : `${aurMi.toLocaleString()} mi north`;
+if (aurE.length) {
+  // OVATION's grid is 1 degree, so the raw edge steps; a running mean over 9 degrees of longitude smooths it
+  const sm = aurE.map(([lo, la], i) => { if (la == null) return [lo, null];
+    const w = aurE.slice(Math.max(0, i - 4), i + 5).filter(x => x[1] != null); return [lo, w.reduce((s, x) => s + x[1], 0) / w.length]; });
+  const segs = []; let cur = [];
+  sm.forEach(([lo, la]) => { if (la == null) { if (cur.length > 1) segs.push(cur); cur = []; } else cur.push([la, lo]); });
+  if (cur.length > 1) segs.push(cur);
+  L.polyline(segs, {pane: 'aurora', color: '#6dffbf', weight: 2.2, interactive: false, smoothFactor: 1.5}).addTo(map);
+}
+// ---------- test sites: small glowing dots; failing ones by shape (diamond) as well as color; no-data hidden
+const DOTCLS = {ok: 'd-ok', recovering: 'd-slow', degraded: 'd-slow', failing: 'd-bad', 'station?': 'd-fault'};
 const tipFor = (p, s, town) => {
   let tip = `<b>${esc(NAMES[s])}</b>` + (p.good != null ? ` <span class=m>&middot; held an accurate fix ${Math.round(p.good * 100)}% of the last 15 min</span>` : '') +
     (town ? `<br><span class=m>Test site ${esc(town)}: two stations ${Math.round(p.km * .621)} mi apart (${esc(p.name)})</span>`
@@ -318,53 +560,105 @@ const tipFor = (p, s, town) => {
   if (p.lag) tip += '<br><span class=m>From the hour before: NOAA hasn’t posted this hour for one of its stations yet.</span>';
   return tip;
 };
+const hidden = D.pairs.filter(p => !DOTCLS[st(p.status)]).length;
 D.pairs.forEach(p => {
-  const s = st(p.status);
-  const dot = L.circleMarker([p.lat, p.lon], {pane: 'dots', radius: s === 'nodata' ? 4.5 : 6.5, color: '#090a0f', weight: 1.5, fillColor: C[s], fillOpacity: 1})
-    .bindTooltip(tipFor(p, s), {className: 'tip', direction: 'top', offset: [0, -6]})
+  const s = st(p.status); if (!DOTCLS[s]) return;
+  const dot = L.marker([p.lat, p.lon], {pane: 'dots', icon: L.divIcon({className: 'dot ' + DOTCLS[s], html: '<i></i>', iconSize: [20, 20]}), keyboard: false})
+    .bindTooltip(tipFor(p, s), {className: 'tip', direction: 'top', offset: [0, -8]})
     .on('tooltipopen', () => { if (dot._town || !Object.keys(PL).length) return;
       dot._town = nearPlace(p.lat, p.lon); if (dot._town) dot.setTooltipContent(tipFor(p, s, dot._town)); })
     .on('click', e => { L.DomEvent.stop(e); setSpot(p.lat, p.lon, `near test site ${p.name}`, 'map'); }).addTo(map);
 });
 const you = L.circleMarker([0, 0], {pane: 'dots', radius: 10, color: '#ffc23d', weight: 3, fill: false, interactive: false});
-const TG = D.turb ? Uint8Array.from(atob(D.turb.g), ch => ch.charCodeAt(0)) : null, ttl = $('ttl');
-const turbAt = (lat, lon) => { if (!TG) return null;
-  const r = Math.floor((D.turb.lat1 - lat) / D.turb.step), c = Math.floor((lon - D.turb.lon0) / D.turb.step);
-  if (r < 0 || c < 0 || r >= D.turb.rows || c >= D.turb.cols) return null;
-  const v = TG[r * D.turb.cols + c]; return v === 255 ? null : v; };
-const turbWord = v => v >= 30 ? 'rough, the kind that breaks RTK' : v >= 10 ? 'a little unsettled' : 'calm';
-// touch screens have no hover: a tap would leave this label stuck on screen while scrolling
+
+map.on('zoomend', () => map.getPane('risk').style.opacity = map.getZoom() >= 6 ? .55 : 1);
+
+// ---------- hover: what the sky, the upper air and the chance are right here
+const SKYT = new Date(D.sky ? D.sky.t : D.asof);   // local solar time at a longitude, for 'daytime' / 'night'
+const solar = lon => ((SKYT.getUTCHours() + SKYT.getUTCMinutes() / 60 + lon / 15) % 24 + 24) % 24;
 const noHover = matchMedia('(hover: none)').matches;
 addEventListener('scroll', () => ttl.style.display = 'none', {passive: true});
-addEventListener('touchstart', e => { if (!e.target.closest('#days')) ttl.style.display = 'none'; }, {passive: true});
+addEventListener('touchstart', e => { if (!e.target.closest('#days,#bars')) ttl.style.display = 'none'; }, {passive: true});
+const skyWord = v => v < 8 ? 'thin' : v < 16 ? 'moderate' : v < 28 ? 'thick' : 'very thick';
 map.on('mousemove', e => {
   if (noHover) return;
-  const v = turbAt(e.latlng.lat, e.latlng.lng);
-  if (v == null || v < 10 || e.originalEvent.target.closest('.leaflet-interactive')) { ttl.style.display = 'none'; return; }
-  ttl.innerHTML = `Upper-air turbulence here, last hour: <b>${turbWord(v)}</b>` + (e.latlng.lat < 31.5 ? '<br><span style="color:var(--faint)">Some is common this far south, even on quiet days</span>' : '');
-  ttl.style.display = 'block'; ttl.style.left = Math.min(innerWidth - ttl.offsetWidth - 8, e.originalEvent.clientX + 14) + 'px'; ttl.style.top = (e.originalEvent.clientY + 12) + 'px';
+  const {lat, lng} = e.latlng, sv = skyAt(lat, lng), tv = turbAt(lat, lng), cv = D.chance ? chanceAt(lat, lng, KEY) : null;
+  if (sv == null || e.originalEvent.target.closest('.leaflet-interactive,.dot')) { ttl.style.display = 'none'; return; }
+  const t = solar(lng), day = t >= 7 && t < 17 ? 'daytime' : t >= 19 || t < 5 ? 'night' : t < 12 ? 'dawn' : 'dusk';
+  let h = `The sky GPS signals cross: <b>${skyWord(sv)}</b> <span class=m>(${day})</span>`;
+  if (tv != null && tv >= 10) h += `<br>Upper-air turbulence, last hour: <b>${turbWord(tv)}</b>` + (lat < 31.5 ? ' <span class=m>(common this far south)</span>' : '');
+  if (cv != null && cv >= RISK_MIN) h += `<br>Chance of RTK trouble${KEY === 'p2' ? ' in 2 hours' : ''}: <b>${inTen(cv)}</b>`;
+  ttl.innerHTML = h; ttl.style.display = 'block';
+  ttl.style.left = Math.min(innerWidth - ttl.offsetWidth - 8, e.originalEvent.clientX + 14) + 'px'; ttl.style.top = (e.originalEvent.clientY + 12) + 'px';
 });
 map.on('mouseout', () => ttl.style.display = 'none');
 map.on('click', e => setSpot(e.latlng.lat, e.latlng.lng, '', 'map'));
 
-// national status, on the map
-const share = bad.length / Math.max(1, live.length);
-// on a quiet day a few failing test sites are almost always station faults, not the sky: ask for more before saying 'trouble'
-const quietSky = D.kp == null || D.kp < 4;
-const natWord = share >= .3 || (D.kp != null && D.kp >= 7) ? 'Widespread trouble' : share >= (quietSky ? .2 : .1) || (D.kp != null && D.kp >= 5) ? 'Some trouble' : 'Working normally';
-$('natl').innerHTML = `<div class=lab>Across the country right now</div><div class=big>${natWord}</div>` +
-  `<div class=sm>${bad.length} of ${live.length} reporting test sites having trouble${D.kp != null ? ` &middot; storm level ${kpWords(D.kp)}` : ''}</div>`;
-const counts = {}; D.pairs.forEach(p => counts[st(p.status)] = (counts[st(p.status)] || 0) + 1);
-$('legend').innerHTML = Object.keys(C).filter(s => counts[s] || s === 'ok' || s === 'failing').map(s =>
-  `<div class=k><i style="background:${C[s]}"></i>${esc(NAMES[s])} <span class=num style="color:var(--faint)">${counts[s] || 0}</span></div>`).join('') +
-  (D.turb ? `<div class=sep></div><div>Upper-air turbulence, last hour</div><div class=bar style="background:linear-gradient(90deg,${D.turb.ramp})"></div><div class=ends><span>calm</span><span>rough</span></div><div style="color:var(--faint);max-width:170px;margin-top:4px">Some over the far South is common even on quiet days.</div>` : '');
+// ---------- the legend
+// Only what's on the map right now gets a line (user 2026-12-10: an aurora-edge key with no edge in sight confused).
+const TURB_SEEN = TG ? TG.some(v => v >= 15 && v !== 255) : false;
+const KINDS = new Set(D.pairs.map(p => DOTCLS[st(p.status)]).filter(Boolean));
+function legend() {
+  const sr = [3, 7, 12, 17, 22, 28, 36, 48].map(v => `rgb(${SKY(v).slice(0, 3).map(Math.round)})`).join(',');
+  const rr = [14, 20, 30, 40, 65, 90].map(v => { const c = RISK(v); return `rgba(${c.slice(0, 3).map(Math.round)},${c[3]})`; }).join(',');
+  const pk = SHOWN ? SHOWN.peak : 0, when = KEY === 'p2' ? 'in 2 hours' : 'now';
+  const b = map._loaded && map.getBounds(), aurSeen = !!b && aurE.some(([lo, la]) => la != null && b.contains([la, lo]));
+  const aurAbove = !!b && aurE.some(([lo, la]) => la != null && la > b.getNorth());
+  const dot = c => `<span class="dot ${c}" style="position:relative;display:inline-block;width:14px;height:14px"><i></i></span>`;
+  const kinds = [['d-ok', 'holding a fix'], ['d-slow', 'spotty'], ['d-bad', 'losing it'], ['d-fault', 'station fault']].filter(([c]) => c === 'd-ok' || KINDS.has(c));
+  $('legkeys').innerHTML = (D.sky ? `<div>The sky GPS signals pass through <span class=src>&middot; NOAA, ${new Date(D.sky.t).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}</span></div>
+    <div class=ramp style="background:linear-gradient(90deg,${sr})"></div><div class=ends><span>thin (night)</span><span>thick (day)</span></div>` : '') +
+    (TURB_SEEN ? `<div class="k gap"><svg width=22 height=10><ellipse cx=11 cy=5 rx=10 ry=4 fill="rgb(190,150,255)" opacity=.45 /></svg><span>Upper-air turbulence, last hour</span></div>` : '') +
+    (pk >= RISK_MIN ? `<div class=gap>Chance of RTK trouble ${when}</div>
+    <div class=ramp style="background:linear-gradient(90deg,${rr})"></div><div class=ends><span>slow fixes</span><span>likely trouble</span></div>` : '') +
+    (SHOWN && SHOWN.n ? '<div class=k><svg width=22 height=10><rect x=1 y=1 width=20 height=8 rx=4 fill=none stroke="#fff" stroke-width=1.6 /></svg><span>Wait if you can: about 4 in 10 or more</span></div>' : '') +
+    (aurE.length ? `<div class="k gap"><svg width=22 height=8><path d="M1 6 Q11 0 21 4" stroke="#6dffbf" stroke-width=2 fill=none /></svg><span>Aurora edge: storm trouble starts north of it` +
+      (aurSeen ? '' : `. Today it’s ${aurGap === Infinity ? 'far north in Canada' : `about ${aurMi.toLocaleString()} miles north of the border`}, ${aurAbove ? 'above the top of the map' : 'off the map'}`) + `</span></div>` : '') +
+    `<div class="k gap">Test sites</div><div class=ks>${kinds.map(([c, w]) => `<span>${dot(c)}${w}</span>`).join('')}</div>` +
+    (hidden ? `<div class=src>${hidden} test site${hidden > 1 ? 's' : ''} with no data this hour not shown</div>` : '');
+}
+map.on('moveend', () => { if (SHOWN !== undefined) legend(); });
+// the key folds away (at 1100-1300 px wide its full height covers the Southeast); open by default on big screens,
+// the visitor's choice remembered on this device. Phones always show it, under the map.
+let KEYOPEN = innerWidth >= 1300 && innerHeight >= 780;
+try { const k = localStorage.getItem('heliograph.key'); if (k) KEYOPEN = k === '1'; } catch (e) {}
+const setKey = o => { KEYOPEN = o; $('legend').classList.toggle('shut', !o); $('keyb').setAttribute('aria-expanded', o); $('keyb').querySelector('span').textContent = o ? 'Hide' : 'Show'; };
+$('keyb').onclick = () => { setKey(!KEYOPEN); try { localStorage.setItem('heliograph.key', KEYOPEN ? '1' : '0'); } catch (e) {} };
+setKey(KEYOPEN);
+
+// ---------- the last 48 hours: share of test sites with trouble each hour (gray: 1 or 2 sites, a station fault)
+function strip() {
+  const S = D.strip; if (!S || !S.length) return;
+  const el = $('strip'); el.hidden = false;
+  const mx = Math.max(10, ...S.map(s => s[1] || 0)), sh = s => s[1] / Math.max(1, s[2]);
+  const col = s => sh(s) > .3 ? '#ea5a3d' : sh(s) >= .1 ? '#f5b041' : s[1] ? '#55648c' : '#232c42';
+  const hr = t => new Date(t.replace(/Z$/, ':00Z'));
+  const worst = S.filter(s => s[2] && sh(s) >= .1).sort((a, b) => sh(b) - sh(a))[0];
+  const lab = t => hr(t).toLocaleString([], {weekday: 'short', hour: 'numeric'});
+  el.innerHTML = `<div class=t><span>Test sites with trouble, last 48 hours</span><span>${worst ? `worst: ${lab(worst[0])}, ${worst[1]} of ${worst[2]}` : 'no widespread trouble &middot; gray = 1 or 2 sites, a station fault'}</span></div>
+    <div id=bars>${S.map((s, i) => s[2] ? `<i data-i=${i} class="${i === S.length - 1 ? 'cur' : ''}" style="height:${Math.max(9, s[1] / mx * 100)}%;background:${col(s)}"></i>` : `<i class=gone data-i=${i}></i>`).join('')}</div>
+    <div id=sticks><span>${lab(S[0][0])}</span><span>${lab(S[24][0] || S[0][0])}</span><span>this hour</span></div>`;
+  $('bars').onmousemove = e => { const b = e.target.closest('i[data-i]'); if (!b) { ttl.style.display = 'none'; return; }
+    const s = S[+b.dataset.i];
+    ttl.innerHTML = `<b>${lab(s[0])}</b>: ` + (!s[2] ? 'no record for this hour' : `${s[1]} of ${s[2]} test sites had trouble` +
+      (s[1] && sh(s) < .1 ? ' <span class=m>(likely station faults, not the sky)</span>' : ''));
+    ttl.style.display = 'block'; ttl.style.left = Math.min(innerWidth - ttl.offsetWidth - 8, e.clientX + 12) + 'px'; ttl.style.top = (e.clientY - 34) + 'px'; };
+  $('bars').onmouseleave = () => ttl.style.display = 'none';
+}
+
+// phones: the key and the strip go under the map instead of over it (a 50vh map has no room for them)
+const PHONE = matchMedia('(max-width:860px)');
+const placeKeys = () => { const w = $('mapwrap'); if (PHONE.matches) w.after($('legend'), $('strip')); else w.append($('strip'), $('legend')); };
+placeKeys(); PHONE.addEventListener('change', () => { placeKeys(); map.invalidateSize(); });
+const card = () => $('panel').getBoundingClientRect();
+const fitHome = (anim = false) => { const ph = innerWidth > 860;
+  map.fitBounds(home, {paddingTopLeft: [ph ? card().right + 12 : 10, ph ? 40 : 10], paddingBottomRight: [ph ? 40 : 10, ph ? ($('strip').hidden ? 30 : $('strip').offsetHeight + 34) : 10], animate: anim}); };
+const home = L.latLngBounds([[25.2, -123.8], [48.9, -67.6]]);
 
 // ---------- the answer for one spot
-let GRID = {};
 function chanceAt(lat, lon, key) {
   if (!D.chance) return null;
-  const g = D.chance.grid;
-  GRID[key] ||= Uint8Array.from(atob(D.chance[key]), ch => ch.charCodeAt(0));
+  const g = D.chance.grid; chanceGrid(key);
   const r0 = Math.round((lat - g.lat0) / g.step), c0 = Math.round((lon - g.lon0) / g.step);
   for (let d = 0; d <= 2; d++) for (let dr = -d; dr <= d; dr++) for (let dc = -d; dc <= d; dc++) {
     const r = r0 + dr, c = c0 + dc;
@@ -521,16 +815,22 @@ function reportBox(spot, v) {
 }
 function render(spot) {
   $('err').style.display = 'none';
-  if (!spot) {     // no spot yet: the national answer, and an invitation to pick one
-    const v = natWord === 'Working normally' ? 'good' : natWord === 'Some trouble' ? 'slow' : 'wait';
-    $('place').textContent = 'across the country'; $('change').hidden = true; $('f').hidden = false;
+  $('moreb').innerHTML = (spot ? 'What to do, next 2 days and more' : 'Next 2 days and more') + ' <span>&rsaquo;</span>';
+  $('natlab').hidden = !spot; $('natlab').innerHTML = `Across the country: <b style="color:${VCOL[natV]}">${natWord.toLowerCase()}</b>`;
+  if (!spot) {     // no spot yet: the national answer, 'is it me or the sky?', and an invitation to pick one
+    const v = natV, few = bad.length && v === 'good';
+    $('place').textContent = 'across the country'; $('acts').hidden = $('remrow').hidden = true; $('f').hidden = false;
     $('word').textContent = natWord; $('word').style.setProperty('--c', VCOL[v]);
-    $('say').textContent = v === 'good' ? 'RTK GPS should work normally for most people.' : v === 'slow' ? 'Some areas are seeing slow or dropped fixes.' : 'RTK is having trouble in many places.';
-    $('because').textContent = 'Put in where you work for a local answer.';
+    $('say').textContent = !live.length ? 'No test sites are reporting this hour.'
+      : okN === live.length ? `All ${live.length} reporting test sites are holding a fix.`
+      : `${okN} of ${live.length} reporting test sites are holding a fix.` + (few ? ' The others look like trouble at the station, not the sky.' : '');
+    $('because').textContent = v === 'good' ? 'If your RTK drops today, check your own setup first: it isn’t the sky. Put in where you work for a local answer.'
+      : v === 'slow' ? 'Some areas are seeing slow or dropped fixes. Put in where you work for a local answer.'
+      : 'RTK is having trouble in many places' + (SHOWN && SHOWN.n ? ', most likely inside the white outline.' : '.') + ' Put in where you work for a local answer.';
     $('extra').innerHTML = ''; $('todosec').hidden = true; $('report').hidden = true; map.removeLayer(you); return;
   }
   const a = answer(spot.lat, spot.lon);
-  $('place').textContent = placeText(spot.label); $('change').hidden = false; $('f').hidden = true;
+  $('place').textContent = placeText(spot.label); $('acts').hidden = $('remrow').hidden = false; $('f').hidden = true;
   $('word').textContent = {good: 'Good to go', slow: 'Expect slow fixes', wait: 'Wait if you can'}[a.v]; $('word').style.setProperty('--c', VCOL[a.v]);
   $('say').textContent = {good: 'RTK should work normally.', slow: 'RTK may take longer to fix and drop more often. Allow extra time.',
     wait: 'RTK is likely having trouble near you. If the job can wait a few hours, it will probably go better.'}[a.v];
@@ -559,8 +859,9 @@ const focusSpot = (lat, lon) => map.setView([lat, lon], Math.max(map.getZoom(), 
 function setSpot(lat, lon, label, how = '') {
   if (!(lat > 24 && lat < 50 && lon > -125 && lon < -66)) return err('That spot is outside the lower 48 states, which is all this covers for now.');
   const spot = {lat: +lat.toFixed(4), lon: +lon.toFixed(4), label: label || UNNAMED};
-  const keep = () => { try { localStorage.setItem('heliograph.spot', JSON.stringify(spot)); } catch (e) {} };   // on this device only
-  const url = location.pathname + '#' + spot.lat + ',' + spot.lon, same = () => location.hash === '#' + spot.lat + ',' + spot.lon;
+  const keep = () => { try { REMEMBER ? localStorage.setItem('heliograph.spot', JSON.stringify(spot)) : localStorage.removeItem('heliograph.spot'); } catch (e) {} };   // on this device only
+  // not remembering: the address bar keeps no spot either, so a reload opens on the whole country
+  const url = REMEMBER ? location.pathname + '#' + spot.lat + ',' + spot.lon : location.pathname + location.search, same = () => location.hash === '#' + spot.lat + ',' + spot.lon;
   keep(); CUR = spot;
   // each pick is a Back step (Back used to leave the site); the spot rides along in the history entry
   if (how === 'restore' || (how !== 'pop' && same())) history.replaceState({spot}, '', url);
@@ -572,14 +873,38 @@ function setSpot(lat, lon, label, how = '') {
       if (same()) history.replaceState({spot}, '', url); } });
   if (how === 'map') { if (innerWidth > 860 && !map.getBounds().pad(-.15).contains([lat, lon])) map.panTo([lat, lon]); }
   else focusSpot(lat, lon);
-  if (innerWidth <= 860 && (how === '' || how === 'map')) $('panel').scrollIntoView({behavior: 'smooth'});   // phones: the answer sits under the map
+  if (innerWidth <= 860 && how === 'map') $('answer').scrollIntoView({behavior: 'smooth'});   // phones: the answer sits above the map
 }
 addEventListener('popstate', e => {
   const s = e.state && e.state.spot;
   if (s) setSpot(s.lat, s.lon, s.label === UNNAMED ? '' : s.label, 'pop');
   else { CUR = null; render(null); fitHome(); }       // back to before any pick: the national view
 });
-$('change').onclick = () => { $('f').hidden = false; $('change').hidden = true; $('q').value = ''; $('q').focus(); };
+$('change').onclick = () => { $('f').hidden = false; $('acts').hidden = $('remrow').hidden = true; $('q').value = ''; $('q').focus(); };
+// back to the whole country: forget the spot on this device and show the national view (user 2026-12-10)
+// 'Open here next time': opt-in (user 2026-12-10 evening; it was on by default that morning). Ticked, a returning
+// visitor opens on their spot; unticked, this device forgets the spot and the page always opens on the whole country
+let REMEMBER = false; try { REMEMBER = localStorage.getItem('heliograph.remember') === '1'; } catch (e) {}
+$('rem').checked = REMEMBER;
+$('rem').onchange = () => {
+  REMEMBER = $('rem').checked;
+  try { localStorage.setItem('heliograph.remember', REMEMBER ? '1' : '0'); } catch (e) {}
+  if (!CUR) return;
+  try { REMEMBER ? localStorage.setItem('heliograph.spot', JSON.stringify(CUR)) : localStorage.removeItem('heliograph.spot'); } catch (e) {}
+  history.replaceState({spot: CUR}, '', REMEMBER ? location.pathname + '#' + CUR.lat + ',' + CUR.lon : location.pathname + location.search);
+};
+function wholeCountry() {
+  try { localStorage.removeItem('heliograph.spot'); } catch (e) {}
+  CUR = null; history.pushState(null, '', location.pathname + location.search); render(null); fitHome();
+}
+$('whole').onclick = wholeCountry;
+// the map's own home button: the national view again, keeping any spot
+const HomeBtn = L.Control.extend({options: {position: 'topright'}, onAdd() {
+  const d = L.DomUtil.create('div', 'leaflet-bar'), a = L.DomUtil.create('a', 'homebtn', d);
+  a.href = '#'; a.title = 'Whole country'; a.setAttribute('role', 'button'); a.setAttribute('aria-label', 'Show the whole country');
+  a.innerHTML = '<svg width=14 height=14 viewBox="0 0 14 14" aria-hidden=true><path d="M2 7.2 7 2.5l5 4.7M3.6 6v5.5h6.8V6" fill=none stroke=currentColor stroke-width=1.5 stroke-linejoin=round /></svg>';
+  L.DomEvent.on(a, 'click', e => { L.DomEvent.stop(e); fitHome(true); }); L.DomEvent.disableClickPropagation(d); return d; }});
+new HomeBtn().addTo(map);
 
 // ---------- search: ZIP, town or county from the built-in Census lists; anything else goes to OpenStreetMap
 const norm = s => s.toLowerCase().replace(/[.'’]/g, '').replace(/\bsaint\b/g, 'st').replace(/\bmount\b/g, 'mt').replace(/\s+/g, ' ').trim();
@@ -799,10 +1124,21 @@ $('asof').textContent = `Status as of ${local(D.asof)}; NOAA data runs 1–2 hou
 const age = (Date.now() - Date.parse(D.asof)) / 3600e3;
 if (age > 3) { $('stale').style.display = 'block';
   $('stale').textContent = `Not updated in ${Math.round(age)} hours, so conditions may have changed. Treat this as out of date until it updates.`; }
-outlook(); cme(); sats(); scorecard(); fitHome();
-addEventListener('resize', () => map.invalidateSize());
+outlook(); cme(); sats(); scorecard(); strip();
+$('natrow').innerHTML = (D.kp != null ? `<div>Storm level<b>${Math.round(D.kp)} of 9</b></div>` : '') + (aurWords ? `<div>Aurora edge<b>${aurWords}</b></div>` : '') +
+  `<div>Sites working<b>${okN} of ${live.length}</b></div>`;
+if (D.test) { $('test').hidden = false; $('test').textContent = D.test; }
+limits(); showTrouble('p0');
+// the Now / In 2 hours switch only when one of them has something above normal to show
+$('segwrap').hidden = !D.chance || Math.max(trouble('p0').peak, trouble('p2').peak) < RISK_MIN;
+fitHome(); legend();
+$('moreb').onclick = () => document.body.classList.add('more');
+$('morex').onclick = () => document.body.classList.remove('more');
+addEventListener('keydown', e => { if (e.key === 'Escape') document.body.classList.remove('more'); });
+addEventListener('resize', () => { map.invalidateSize(); limits(); });
 const q = new URLSearchParams(location.search).get('q'), hm = location.hash.match(/^#(-?[\d.]+),(-?[\d.]+)$/);
-let saved = null; try { saved = JSON.parse(localStorage.getItem('heliograph.spot')); } catch (e) {}
+// a spot saved without the opt-in (earlier pages saved one for everyone) is dropped, not reopened
+let saved = null; try { if (REMEMBER) saved = JSON.parse(localStorage.getItem('heliograph.spot')); else localStorage.removeItem('heliograph.spot'); } catch (e) {}
 // labels that are no real name: earlier pages saved coordinates, 'Your location' or 'Spot you picked on the map'
 const unnamed = s => !s.label || s.label === UNNAMED || /^-?[\d.]+, -?[\d.]+$/.test(s.label) || ['Your location', 'Spot you picked on the map'].includes(s.label);
 if (location.hash === '#about') { render(saved); about(); }
