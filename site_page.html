@@ -315,6 +315,7 @@ const tipFor = (p, s, town) => {
           : `<br><span class=m>Test site ${esc(p.name)}, ${Math.round(p.km * .621)} mi apart</span>`);
   if (s === 'recovering') tip += '<br><span class=m>It was failing 45 minutes earlier; in big storms these fail again about 1 time in 3.</span>';
   if (s === 'station?') tip += '<br><span class=m>Every test site nearby is fine, so likely a fault at the station, not the sky.</span>';
+  if (p.lag) tip += '<br><span class=m>From the hour before: NOAA hasn’t posted this hour for one of its stations yet.</span>';
   return tip;
 };
 D.pairs.forEach(p => {
@@ -656,7 +657,8 @@ function outlook() {
   if (cur) runs.push(cur);
   const when = t => new Date(t).toLocaleString([], {weekday: 'short', hour: 'numeric'});
   // a burst from the Sun on its way (the note below the strips) is named here too, or 'no storm' reads as a contradiction
-  const burst = (D.cme || []).find(c => c.direct && new Date(c.arrival).getTime() > now - 12 * 3600e3);
+  // slow bursts (under 450 km/s, about a million mph) left out: in 2023-26 they brought no more storms than an ordinary day
+  const burst = (D.cme || []).find(c => c.direct && !slowBurst(c) && new Date(c.arrival).getTime() > now - 12 * 3600e3);
   const bt = burst && new Date(burst.arrival), bday = !burst ? '' : bt.getTime() <= now ? 'any time now'
     : bt.toDateString() === new Date(now).toDateString() ? 'later today' : bt.toLocaleDateString([], {weekday: 'long'});
   $('olsum').innerHTML = !runs.length ? (burst ? `<b>No storm in NOAA’s forecast yet</b>, but a burst from the Sun could arrive ${bday}. Most fizzle.`
@@ -684,12 +686,18 @@ function outlook() {
     ttl.style.display = 'block'; ttl.style.left = Math.min(innerWidth - ttl.offsetWidth - 8, e.clientX + 12) + 'px'; ttl.style.top = (e.clientY - 34) + 'px'; };
   $('days').onmouseleave = () => ttl.style.display = 'none';
 }
+// NASA's model runs, 2023-26 (newest run per eruption, direct hits): a storm (Kp 5+) within about a day of the
+// predicted arrival followed 25% of the slow ones (under 450 km/s, 20 of them) vs 28% of random times, and 61% of the rest
+function slowBurst(c) { return c.speed > 0 && c.speed < 450; }
 function cme() {
   const el = $('cme');
   if (D.cme == null) { el.textContent = 'NASA’s solar eruption watch is unavailable right now.'; return; }
   const now = Date.now(), when = t => new Date(t).toLocaleString([], {weekday: 'long', hour: 'numeric'});
-  const hits = D.cme.filter(c => c.direct && new Date(c.arrival).getTime() > now - 12 * 3600e3);
-  if (hits.length) { el.classList.add('hit');
+  const near = D.cme.filter(c => c.direct && new Date(c.arrival).getTime() > now - 12 * 3600e3);
+  const hits = near.filter(c => !slowBurst(c)), slow = near.filter(slowBurst);
+  if (!hits.length && slow.length) { el.classList.remove('hit');
+    el.innerHTML = `<b>A slow burst of material from the Sun may brush Earth</b> around ${when(slow[0].arrival)}. Slow ones like this have brought no more storms than an ordinary day.`; }
+  else if (hits.length) { el.classList.add('hit');
     el.innerHTML = `<b>A burst of material from the Sun is headed for Earth</b>, due around ${when(hits[0].arrival)}, give or take a day. About 1 in 4 warnings like this brought a storm; most fizzle.`; }
   else el.innerHTML = '<b>Nothing from the Sun is headed straight for Earth.</b> A strong storm in the next couple of days is about a third as likely as usual.';
 }
@@ -748,8 +756,10 @@ function scorecard() {
     g += `<polyline points="${ds.map((d, i) => X(i) + ',' + Y(d.said)).join(' ')}" fill=none stroke="#338ced" stroke-width=2 stroke-linejoin=round stroke-linecap=round />`;
     const last = ds.length - 1;
     g += `<circle cx=${X(last)} cy=${Y(ds[last].said)} r=4 fill="#338ced" stroke="#0f1118" stroke-width=2 />`;
-    g += `<text x=${X(0)} y=${H - 4} text-anchor=${ds.length > 1 ? 'start' : 'middle'}>${day(ds[0].day)}</text>`;
-    if (ds.length > 1) g += `<text x=${Math.min(X(last), W - R)} y=${H - 4} text-anchor=end>${day(ds[last].day)}</text>`;
+    // up to a week: every day under its own bar (first and last alone overlapped at 2 days: "Dec 8ec 9");
+    // longer: just the first and last day at the ends
+    if (ds.length <= 7) ds.forEach((d, i) => g += `<text x=${X(i)} y=${H - 4} text-anchor=middle>${day(d.day)}</text>`);
+    else g += `<text x=${X(0)} y=${H - 4} text-anchor=start>${day(ds[0].day)}</text><text x=${Math.min(X(last), W - R)} y=${H - 4} text-anchor=end>${day(ds[last].day)}</text>`;
     ds.forEach((d, i) => g += `<rect class=hit data-i=${i} x=${X(i) - slot / 2} y=${T} width=${slot} height=${ph} fill=transparent />`);
     const said = ds.reduce((a, d) => a + d.said * d.n, 0) / ds.reduce((a, d) => a + d.n, 0), hap = ds.reduce((a, d) => a + d.happened * d.n, 0) / ds.reduce((a, d) => a + d.n, 0);
     $('scchart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role=img aria-label="Last ${ds.length} days: the map said ${pc(said)} on average, trouble showed up in ${pc(hap)} of test-site hours.">${g}</svg>`;
