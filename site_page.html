@@ -1,8 +1,11 @@
 <!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1"><meta name=color-scheme content=dark>
 <script>/* reload every 30 min for fresh numbers. Was <meta http-equiv=refresh content=1800>, which Google reads as a
-redirect from the page to itself: Search Console "Redirect error", 2026-12-07. A script reload isn't a redirect. */
-setTimeout(() => location.reload(), 18e5)</script>
+redirect from the page to itself: Search Console "Redirect error", 2026-12-07. A script reload isn't a redirect.
+Only a tab someone is looking at reloads (2026-12-10): a hidden tab waits until it's shown again, so a tab left
+open in the background doesn't add a Cloudflare page view every 30 min. */
+setTimeout(function due() { if (!document.hidden) return location.reload();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) location.reload() }) }, 18e5)</script>
 <title>Heliograph: Will RTK GPS work today?</title><link rel=alternate type="application/rss+xml" title="Heliograph storm reports" href="feed.xml">
 <meta name=description content="Is RTK GPS working right now where you farm, survey, build, fly a drone or run a robot mower? A free live check from NOAA's reference stations, with a 2-day solar storm outlook. No account.">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Heliograph"><meta property="og:title" content="Is RTK GPS working right now?">
