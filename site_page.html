@@ -156,6 +156,7 @@ footer .stale{color:var(--warn);display:none;margin-bottom:6px;font-size:13.5px}
 .leaflet-control-attribution{background:rgba(4,6,12,.6)!important;color:var(--faint);font-size:10.5px}
 .leaflet-control-attribution a{color:var(--faint)}
 .leaflet-bar a{background:var(--glass);color:var(--ink);border-color:var(--line)} .leaflet-bar a:hover{background:var(--hover)}
+.leaflet-bar a.leaflet-disabled,.leaflet-bar a.leaflet-disabled:hover{background:var(--glass);color:var(--faint);cursor:default}   /* Leaflet's own disabled style is light gray (white box on phones at full zoom-out) */
 .leaflet-bar{border:1px solid var(--line)!important} .leaflet-bar a.homebtn{display:flex;align-items:center;justify-content:center}
 .leaflet-tooltip.tip{background:var(--pane);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:6px 10px;box-shadow:0 6px 24px rgba(0,0,0,.5);font-size:13px}
 .leaflet-tooltip.tip:before{display:none} .tip .m{color:var(--mute)}
