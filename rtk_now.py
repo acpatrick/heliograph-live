@@ -84,6 +84,15 @@ def lag1_on():
     return os.environ.get("HELIO_LAG1") == "1" or (ROOT / "ref" / "use_lag1.flag").exists()
 
 
+def navwait_on():
+    """New-day nav file late (2026-12-11). The run takes the GPS/GLONASS nav file for the scored hour's UTC day, and
+    NOAA posts a new day's brdc file some time after 00 UTC (12-11 by 01:15, 12-12 still missing at 01:20), so the
+    first run on the 00 UTC hour died on a 404 and the cloud job failed. When on, a 404 for that file ends the run
+    cleanly with nothing published: the site keeps the last hour and a later run scores it once NOAA posts the file.
+    OFF-SWITCH, default off: HELIO_NAVWAIT=1 (cloud) or ref/use_navwait.flag (PC)."""
+    return os.environ.get("HELIO_NAVWAIT") == "1" or (ROOT / "ref" / "use_navwait.flag").exists()
+
+
 def fault1_on():
     """Station fault with one neighbor (2026-12-10). The station-fault label needs 2+ scored pairs within 400 km,
     all ok. On days NOAA leaves many pairs blank that test can't run, so a lone station fault stays red with no
@@ -426,7 +435,13 @@ if __name__ == "__main__":
     for f in list(WORK.glob("*.pos")) + list(WORK.glob("*.o")):  # hourly runs: keep two days of work files
         if datetime.now().timestamp() - f.stat().st_mtime > 2 * 86400:
             f.unlink(missing_ok=True)
-    navs = nav_files(h)
+    try:
+        navs = nav_files(h)
+    except urllib.error.HTTPError as e:
+        if e.code != 404 or not navwait_on():
+            raise
+        print(f"nav file for {h:%Y-%m-%d} not posted by NOAA yet: skipped, the site keeps the last hour", flush=True)
+        sys.exit(0)
     with ThreadPoolExecutor(8) as ex:
         res = list(ex.map(one, [(r, hours, navs) for r in P.itertuples()]))
     R = pd.DataFrame(res)
