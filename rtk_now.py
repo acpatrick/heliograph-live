@@ -37,21 +37,20 @@ out-solformat=enu
 out-outhead=off
 """
 # Partial fixing ('par', four_sys_tune.py 2026-12-02: ~10% fewer failing hours in G1-G3 storms, like modern
-# receivers). OFF-SWITCH, default off: on only with ref/use_par.flag or HELIO_PAR=1, and only together with the
-# model trained on par labels (ref/rtk_model_par.joblib, rtk_par_relabel.py), which rtk_live.py loads then.
+# receivers). Always on since 2026-12-12 (was HELIO_PAR / ref/use_par.flag), together with the model trained on
+# par labels (ref/rtk_model_par.joblib, rtk_par_relabel.py), which rtk_live.py loads.
 PAR = {"pos1-frequency": "l1+l2+l5", "pos2-gloarmode": "off", "pos2-arfilter": "on", "pos2-minfixsats": "4",
        "pos2-minholdsats": "5", "pos2-mindropsats": "10", "pos2-arthresmin": "1.5", "pos2-arthresmax": "5",
        "pos2-arelmask": "20", "pos2-bdsarmode": "on"}
 
 
 def use_par():
-    return ((ROOT / "ref" / "use_par.flag").exists() or os.environ.get("HELIO_PAR") == "1")         and (ROOT / "ref" / "rtk_model_par.joblib").exists()
+    """Kept for the callers: the live pairs always run 'par' (switch folded in 2026-12-12)."""
+    return True
 
 
 def live_conf():
-    """The solver settings the live pairs run with: CONF, or CONF with PAR when the switch is on."""
-    if not use_par():
-        return CONF
+    """The solver settings the live pairs run with: CONF with PAR."""
     c = CONF
     for k, v in PAR.items():
         c = re.sub(rf"^{k}=\S+$", f"{k}={v}", c, flags=re.M) if re.search(rf"^{k}=", c, re.M) else c + f"{k}={v}\n"
@@ -69,8 +68,8 @@ def resolve_on():
     or NFREQ; removing any one of several GLONASS ephemerides also avoids it, so it is numerical, not a bad record.
     When the solution never reaches the scored last 15 minutes, solve again starting 15 (then 30) minutes later:
     the score only uses the last 15 minutes, and a later start avoids the stuck state (Linux 11:15 start: 30/30).
-    OFF-SWITCH, default off: HELIO_RESOLVE=1 (cloud) or ref/use_resolve.flag (PC)."""
-    return os.environ.get("HELIO_RESOLVE") == "1" or (ROOT / "ref" / "use_resolve.flag").exists()
+    Always on since 2026-12-12 (was HELIO_RESOLVE / ref/use_resolve.flag)."""
+    return True
 
 
 def lag1_on():
@@ -393,16 +392,13 @@ def _one(row, hours, navs):
 
 # If RTK drops now, how long until it fixes again? From rtk_refix.py (10,388 cold starts, 30-s
 # GPS+GLONASS data, so absolute times are pessimistic; the change with storm level is the point).
-REFIX = [  # (lowest Kp, level, fixed within 5 min, no fix in 15 min)
-    (0, "quiet", 0.56, 0.24), (4, "unsettled", 0.43, 0.39), (5, "minor to moderate storm (G1-G2)", 0.35, 0.46),
-    (7, "strong storm (G3)", 0.29, 0.55), (8, "severe storm (G4+)", 0.25, 0.62)]
-# Re-fix table from the live solver settings (rtk_refix.py --par, 10,356 cold starts, 2026-12-04). OFF-SWITCH,
-# default off: on with ref/use_refix_par.flag or HELIO_REFIX_PAR=1, and only while the live map runs par.
-REFIX_PAR = [
+# Re-fix table from the live solver settings (rtk_refix.py --par, 10,356 cold starts, 2026-12-04): (lowest Kp, level,
+# fixed within 5 min, no fix in 15 min). Folded in 2026-12-12 (was HELIO_REFIX_PAR); the old non-par table was
+# (0.56, 0.24), (0.43, 0.39), (0.35, 0.46), (0.29, 0.55), (0.25, 0.62) from 10,388 cold starts.
+REFIX = [
     (0, "quiet", 0.68, 0.17), (4, "unsettled", 0.55, 0.30), (5, "minor to moderate storm (G1-G2)", 0.46, 0.38),
     (7, "strong storm (G3)", 0.37, 0.46), (8, "severe storm (G4+)", 0.35, 0.53)]
-if ((ROOT / "ref" / "use_refix_par.flag").exists() or os.environ.get("HELIO_REFIX_PAR") == "1") and use_par():
-    REFIX = REFIX_PAR
+REFIX_PAR = REFIX
 
 
 def kp_at(h):

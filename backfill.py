@@ -72,14 +72,13 @@ LIVE = ["ok", "recovering", "degraded", "failing"]
 # in a station's hourly files only comes back with NOAA's daily file after midnight UTC. Cloud logs 12-05/06 said
 # "0/N blanks filled" every hour, while the same pairs scored fine ~10 h later. Each 15-minute run takes one age by
 # its quarter-hour (:00 -> 4 h, :15 -> 8 h, :30 -> 14 h, :45 -> 30 h), so a run's cost stays about one hour of
-# rescoring and every hour gets four tries over a day and a bit. OFF-SWITCH, default off: HELIO_RESCORE_AGES=1
-# (cloud) or ref/use_rescore_ages.flag (PC); off keeps the 3-6 h window.
+# rescoring and every hour gets four tries over a day and a bit. Always on since 2026-12-12 (was HELIO_RESCORE_AGES
+# / ref/use_rescore_ages.flag; off kept the 3-6 h window).
 AGES = (4, 8, 14, 30)
 
 
 def ages_on():
-    import os
-    return os.environ.get("HELIO_RESCORE_AGES") == "1" or (ROOT / "ref" / "use_rescore_ages.flag").exists()
+    return True
 
 
 def blank_hours(lo=3, hi=6, age=None):

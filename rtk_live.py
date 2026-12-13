@@ -79,7 +79,7 @@ def land():
 def chances(R, D=None):
     """Chance RTK is failing now and 2 hours from now at every land cell.
     R: rtk_now results. D: decision time (naive UTC), default now. Returns dict for the page."""
-    M = joblib.load(ROOT / "ref" / "rtk_model.joblib")
+    M = joblib.load(ROOT / "ref" / "rtk_model_par.joblib")
     D = D or datetime.now(timezone.utc).replace(tzinfo=None)
     LA, LO, inside = land()
     lat, lon = LA[inside], LO[inside]
@@ -120,26 +120,21 @@ def chances(R, D=None):
     use_t = G is not None
     if use_t:
         F = pd.concat([F, turb_features(lat, lon, G)], axis=1)
-    # NOAA GloTEC (2026-12-01): the model trained with it (ref/rtk_model_glotec.joblib) only when the switch is on
-    # and the live map came through; otherwise the turbulence model, which never needed it
+    # NOAA GloTEC (2026-12-01) and partial fixing ('par', 2026-12-03; switches folded in 2026-12-12): the live pairs
+    # run 'par', so the chances come from the model trained on par labels (ref/rtk_model_par.joblib). It was trained
+    # with GloTEC missing before May 2025, so when GloTEC fails it takes the GloTEC columns as missing
+    # (HistGradientBoosting handles NaN).
     use_g = False
-    if use_t and ((ROOT / "ref" / "use_glotec.flag").exists() or os.environ.get("HELIO_GLOTEC") == "1")             and (ROOT / "ref" / "rtk_model_glotec.joblib").exists():
+    if use_t:
         GG = glotec_live(D)
         if GG is not None:
             gf = glotec_features(lat, lon, pd.DatetimeIndex([pd.Timestamp(D)] * len(lat)), GG)
             if gf.g_anom.notna().mean() > 0.9:
                 F = pd.concat([F, gf], axis=1)
-                M = joblib.load(ROOT / "ref" / "rtk_model_glotec.joblib")
                 use_g = True
-    # partial-fixing switch (rtk_now.use_par, default off): the live pairs then run 'par', so the chances must come
-    # from the model trained on par labels. It was trained with GloTEC missing before May 2025, so it takes
-    # missing GloTEC columns as they are (HistGradientBoosting handles NaN).
-    from rtk_now import use_par
-    if use_par():
-        M = joblib.load(ROOT / "ref" / "rtk_model_par.joblib")
-        if use_t and not use_g:
+        if not use_g:
             F = pd.concat([F, pd.DataFrame(np.nan, index=F.index, columns=GLO)], axis=1)
-    print("chance model:", ("par " if use_par() else "") + ("turbulence + GloTEC" if use_g else ("turbulence" if use_t else "base")))
+    print("chance model:", "par " + ("turbulence + GloTEC" if use_g else ("turbulence" if use_t else "base")))
     out = {"D": D, "kp": kp, "kp_time": kp_t, "wind": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in sw.items()},
            "grid": {"lat0": LAT0, "lon0": LON0, "step": STEP, "rows": LA.shape[0], "cols": LA.shape[1]},
            "floor": round(100 * M.get("quiet_floor_0", 0.033), 1),
