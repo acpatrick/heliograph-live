@@ -37,6 +37,13 @@ def on():
     return os.environ.get("HELIO_REPLAY") == "1" or (ROOT / "ref" / "replay.flag").exists()
 
 
+def rec_on():
+    """Past hours take 'trouble' from the record's own bad flag (2026-12-14): a site under 80% that the page called
+    'recovering' at the time isn't bad there, so recomputing from good alone counted it as spotty and the replay's
+    count ran above the strip's (Sun 3 AM: 8 vs 7). OFF-SWITCH, default off: HELIO_REPLAY_REC=1 or ref/replay_rec.flag."""
+    return os.environ.get("HELIO_REPLAY_REC") == "1" or (ROOT / "ref" / "replay_rec.flag").exists()
+
+
 def _naive(h):
     h = pd.Timestamp(h)
     return (h.tz_localize(None) if h.tzinfo else h).floor("h")
@@ -82,7 +89,7 @@ def frames_sites(R, h):
     past = pd.DataFrame(columns=["pair", "t", "good", "lat", "lon", "kp"])
     hist = ROOT / "rtk_now_history.csv"
     if hist.exists():
-        H = pd.read_csv(hist, usecols=["hour", "good", "pair", "day", "lat", "lon", "kp"])
+        H = pd.read_csv(hist, usecols=lambda c: c in ("hour", "good", "pair", "day", "lat", "lon", "kp", "bad"))
         H["t"] = pd.to_datetime(H.day) + pd.to_timedelta(H.hour, unit="h")
         past = H[(H.t > h - timedelta(hours=HOURS)) & (H.t < h)]
         extra = past[~past.pair.isin(sites.pair)].drop_duplicates("pair")[["pair", "lat", "lon"]]
@@ -93,6 +100,8 @@ def frames_sites(R, h):
     for t, g in past.groupby("t"):
         f = g.drop_duplicates("pair").reset_index(drop=True).copy()
         f["status"] = _status(pd.to_numeric(f.good, errors="coerce").to_numpy(float))
+        if rec_on() and "bad" in f:   # under 80% but not bad in the record: the page said 'recovering' then
+            f.loc[f.status.isin(["degraded", "failing"]) & ~f.bad.astype(str).eq("True"), "status"] = "recovering"
         kp = pd.to_numeric(f.kp, errors="coerce").dropna()
         rtk_now.station_faults(f, float(kp.iloc[0]) if len(kp) else None)
         s = ["-"] * len(sites)

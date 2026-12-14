@@ -67,6 +67,7 @@ jobs:
           HELIO_NAVWAIT: "1"
           HELIO_SKYMAP: "1"
           HELIO_REPLAY: "1"
+          HELIO_REPLAY_REC: "1"
           HELIO_NOPUSH: ${{ inputs.dry_run && '1' || '' }}
         run: python ci_run.py
       - name: Keep this run's results for checking
