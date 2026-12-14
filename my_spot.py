@@ -180,14 +180,26 @@ def write(R, h, kp_now=None):
             gps = data["gps"] = gpssats.status()       # None if NAVCEN and CelesTrak both fail: the page leaves it out
     except Exception as e:
         print("GPS satellite notices failed:", e)
+    rp = False
+    try:   # the 48 h replay (replay.py, 2026-12-14; switch HELIO_REPLAY / ref/replay.flag, default off)
+        import replay
+        rp = replay.on()
+    except ImportError:          # a code export without replay.py
+        pass
     try:   # map redesign data (skymap.py, 2026-12-10; switches HELIO_SKYMAP / ref/skymap.flag and HELIO_GRIDLOG /
         import skymap   # ref/gridlog.flag, both default off): sky, aurora edge, 48 h strip; hourly chance grids kept
-        if skymap.gridlog_on() and c is not None:
-            print("grid log:", skymap.log_grid(c, h), "hours kept")
-        if skymap.on():
-            data.update(skymap.page_data(R, h))
+        extra = skymap.page_data(R, h) if skymap.on() else {}
+        if skymap.gridlog_on() and c is not None:   # with the replay on, the grid log keeps this run's sky map too
+            print("grid log:", skymap.log_grid(c, h, extra.get("sky") if rp else None), "hours kept")
+        data.update(extra)
     except Exception as e:
         print("sky map data failed:", e)
+    if rp:
+        try:
+            data["replay"] = replay.build(R, h)
+            print("replay:", data["replay"])
+        except Exception as e:
+            print("replay failed:", type(e).__name__, e)
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
     # Speed (2026-11-30): the town and ZIP lists (1.6 MB) live in lookup.json, fetched only when someone searches and

@@ -134,7 +134,34 @@ def chances(R, D=None):
                 use_g = True
         if not use_g:
             F = pd.concat([F, pd.DataFrame(np.nan, index=F.index, columns=GLO)], axis=1)
-    print("chance model:", "par " + ("turbulence + GloTEC" if use_g else ("turbulence" if use_t else "base")))
+    # Fresh turbulence from the National Park Service (nps.py, 2026-12-14; switch HELIO_NPS / ref/nps.flag, default
+    # off): the hour that just ended at the NPS sites, with the model trained on it (ref/rtk_model_nps.joblib, from
+    # nps_test.py's rule). Anything short of 15 sites, or any failure, keeps the model above.
+    use_n = False
+    nps_file = ROOT / "ref" / "rtk_model_nps.joblib"
+    if use_t and nps_file.exists() and (os.environ.get("HELIO_NPS") == "1" or (ROOT / "ref" / "nps.flag").exists()):
+        try:
+            import nps
+            if True:
+                fl = pd.Timestamp(D).floor("h").to_pydatetime()
+                for hh in (fl - timedelta(hours=1), fl - timedelta(hours=2)):
+                    N = nps.live(hh)
+                    if len(N) >= 15:
+                        break
+                if len(N) >= 15:
+                    import turb_live
+                    N = turb_live.clean(N)
+                    nf = turb_features(lat, lon, N).rename(columns=lambda c: c.replace("r_", "n_"))
+                    F = pd.concat([F, nf], axis=1)
+                    M = joblib.load(nps_file)
+                    use_n = True
+                    print(f"NPS: {len(N)} sites, hour {hh:%Y-%m-%d %H}:00")
+                else:
+                    print(f"NPS: only {len(N)} sites, not used")
+        except Exception as e:
+            print("NPS failed:", type(e).__name__, e)
+    print("chance model:", "par " + ("turbulence + GloTEC" if use_g else ("turbulence" if use_t else "base"))
+          + (" + NPS" if use_n else ""))
     out = {"D": D, "kp": kp, "kp_time": kp_t, "wind": {k: (None if pd.isna(v) else round(float(v), 2)) for k, v in sw.items()},
            "grid": {"lat0": LAT0, "lon0": LON0, "step": STEP, "rows": LA.shape[0], "cols": LA.shape[1]},
            "floor": round(100 * M.get("quiet_floor_0", 0.033), 1),

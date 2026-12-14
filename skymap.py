@@ -53,16 +53,28 @@ def _get(url, timeout=30, raw=False):
     return b if raw else json.loads(b)
 
 
-def sky(timeout=30):
-    """The newest GloTEC map over North America: {'t', 'lat0', 'lon0', 'dlat', 'dlon', 'rows', 'cols', 'v'} with v
-    row by row from lat0 (south) and lon0 (west), TEC in TECU (one decimal), None where GloTEC has no value."""
+def sky_index(timeout=30):
+    """[(url, time_tag)] of the GloTEC maps SWPC keeps (about a month, every 10 min), oldest first."""
     idx = _get(f"{BASE}/products/glotec/geojson_2d_urt.json", timeout)
     if idx:
-        tries = [(x["url"], x["time_tag"]) for x in idx[-3:]]
-    else:   # the index sometimes comes back empty (seen 2026-12-01); the folder listing still works
-        html = _get(f"{BASE}/products/glotec/geojson_2d_urt/", timeout, raw=True).decode("utf-8", "ignore")
-        tries = [(f"/products/glotec/geojson_2d_urt/{name}", pd.Timestamp(stamp).isoformat())
-                 for name, stamp in sorted(set(re.findall(r'href="(glotec_icao_(\d{8}T\d{6})Z\.geojson)"', html)))[-3:]]
+        return [(x["url"], x["time_tag"]) for x in idx]
+    # the index sometimes comes back empty (seen 2026-12-01); the folder listing still works
+    html = _get(f"{BASE}/products/glotec/geojson_2d_urt/", timeout, raw=True).decode("utf-8", "ignore")
+    return [(f"/products/glotec/geojson_2d_urt/{name}", pd.Timestamp(stamp).isoformat())
+            for name, stamp in sorted(set(re.findall(r'href="(glotec_icao_(\d{8}T\d{6})Z\.geojson)"', html)))]
+
+
+def sky(timeout=30, at=None, index=None):
+    """The newest GloTEC map over North America: {'t', 'lat0', 'lon0', 'dlat', 'dlon', 'rows', 'cols', 'v'} with v
+    row by row from lat0 (south) and lon0 (west), TEC in TECU (one decimal), None where GloTEC has no value.
+    at (2026-12-14, the replay's sky backfill): the newest map out by that time (naive UTC) instead of the newest."""
+    idx = index if index is not None else sky_index(timeout)
+    if at is not None:
+        at = pd.Timestamp(at).tz_localize(None) if pd.Timestamp(at).tzinfo else pd.Timestamp(at)
+        idx = [x for x in idx if pd.Timestamp(x[1]).tz_localize(None) <= at]
+        if not idx or at - pd.Timestamp(idx[-1][1]).tz_localize(None) > timedelta(minutes=40):
+            raise RuntimeError(f"no GloTEC map near {at}")
+    tries = idx[-3:]
     # the index can list the newest map a little before its file is there (404, 2026-12-10): fall back to older ones
     for k, (url, t) in enumerate(reversed(tries)):
         try:
@@ -148,14 +160,35 @@ def unpack(s, rows, cols):
     return np.frombuffer(zlib.decompress(base64.b64decode(s)), "u1").reshape(rows, cols)
 
 
-def log_grid(c, h):
+def pack_sky(s):
+    """A sky() map in a few hundred bytes for the grid log: 't|packed', TEC in half-TECU steps (0-127), 255 = none.
+    The geometry is fixed (LAT_MIN.., LON_MIN.., 2.5 x 5 deg), so only the values are kept."""
+    v = np.array([255 if x is None else min(254, round(x * 2)) for x in s["v"]], "u1")
+    return f'{s["t"]}|{_pack(v)}'
+
+
+def unpack_sky(s):
+    """pack_sky's string back to a sky() dict, or None."""
+    if not isinstance(s, str) or "|" not in s:
+        return None
+    t, p = s.split("|", 1)
+    lats, lons = np.arange(LAT_MIN + 1.25, LAT_MAX, 2.5), np.arange(LON_MIN + 2.5, LON_MAX, 5.0)
+    v = unpack(p, len(lats), len(lons)).ravel()
+    return {"t": t, "lat0": float(lats[0]), "lon0": float(lons[0]), "dlat": 2.5, "dlon": 5.0, "rows": len(lats), "cols": len(lons),
+            "v": [None if x == 255 else x / 2 for x in v.tolist()]}
+
+
+def log_grid(c, h, sky=None):
     """Keep this hour's chance grids (rtk_live.chances result c) in grid_history.csv under the pairs' data hour h.
-    A later run in the same hour replaces it (later runs have more pairs scored). Returns the hours kept."""
+    A later run in the same hour replaces it (later runs have more pairs scored). Returns the hours kept.
+    sky (replay.py's switch only, 2026-12-14): this run's sky() map, kept in a 'sky' column for the replay."""
     h = pd.Timestamp(h).tz_localize(None) if pd.Timestamp(h).tzinfo else pd.Timestamp(h)
     g = c["grid"]
     row = {"hour": h.strftime("%Y-%m-%d %H:00"), "made": pd.Timestamp(c["D"]).strftime("%Y-%m-%dT%H:%MZ"),
            "kp": c.get("kp"), "grid": f'{g["lat0"]},{g["lon0"]},{g["step"]},{g["rows"]},{g["cols"]}',
            "p0": _pack(c["p0"]), "p2": _pack(c["p2"])}
+    if sky:
+        row["sky"] = pack_sky(sky)
     old = pd.read_csv(GRIDS) if GRIDS.exists() else pd.DataFrame(columns=list(row))
     old = old[old.hour != row["hour"]]
     new = pd.concat([old, pd.DataFrame([row])], ignore_index=True)

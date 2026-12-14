@@ -54,7 +54,9 @@ def publish():
             f.unlink()
     for f in (ROOT / "out").glob("*.html"):          # index.html is the site; rtk-now/my-spot forward to it
         shutil.copyfile(f, SITE / f.name)
-    for name in ("og.png", "badge.svg", "status.json", "lookup.json"):   # preview card, embeddable badge, status for others (share.py)
+    # preview card, embeddable badge, status for others (share.py); replay.json: the map's 48 h replay (replay.py,
+    # only written while its switch is on)
+    for name in ("og.png", "badge.svg", "status.json", "lookup.json", "replay.json"):
         if (ROOT / "out" / name).exists():
             shutil.copyfile(ROOT / "out" / name, SITE / name)
     for f in (ROOT / "site_extra").glob("*"):         # files the site needs on every publish (Google Search Console check)
