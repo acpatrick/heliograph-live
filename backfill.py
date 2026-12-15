@@ -30,6 +30,15 @@ def missing_hours(days=3):
     return [t for t in pd.date_range(first, last, freq="h") if t not in have]
 
 
+# Empty-hour guard (2026-12-15). When no sky-turbulence station answers for a backfilled hour, G is empty and
+# G.hour_utc.iloc[0] raised IndexError: the hour's pairs were already in the record but the fill was logged as
+# failed. With the switch on, such an hour keeps its pairs and skips the turbulence row. OFF-SWITCH, default off:
+# HELIO_FILLGUARD=1 (cloud) or ref/fillguard.flag (PC).
+def guard_on():
+    import os
+    return os.environ.get("HELIO_FILLGUARD") == "1" or (ROOT / "ref" / "fillguard.flag").exists()
+
+
 def fill(h):
     """Score hour h (naive UTC) and add it to both records."""
     import rtk_now
@@ -51,6 +60,9 @@ def fill(h):
     G = turb_live.clean(st.assign(o05=[r[0] if r else np.nan for r in res], o1=[r[1] if r else np.nan for r in res],
                                   p90=[r[2] if r else np.nan for r in res]).dropna())
     G["hour_utc"] = h.strftime("%Y-%m-%d %H:00")
+    if G.empty and guard_on():   # no station answered: keep the pairs just recorded, leave the sky record alone
+        print(f"backfill {h:%Y-%m-%d %H}:00: no sky-turbulence stations, turbulence not recorded")
+        return int(R.status.isin(LIVE).sum()), len(R)
     if storm_auto.TURB.exists():
         o = pd.read_csv(storm_auto.TURB)
         G = pd.concat([o[o.hour_utc != G.hour_utc.iloc[0]], G.round(3)], ignore_index=True)

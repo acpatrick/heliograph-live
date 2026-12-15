@@ -129,6 +129,32 @@ def turbulence(c):
             "g": base64.b64encode(q.tobytes()).decode(), "ramp": ramp, "n": len(G)}
 
 
+# Map dot latitudes (2026-12-15). NOAA pairs carry the midpoint of their stations' geocentric latitudes
+# (ref/all_stations.csv, from stations.py), which puts their dots 18-21 km south of the stations; EarthScope pairs
+# (ref/es_pairs.csv) are already geodetic. Display only: the chance grid, scorecard and record keep the old
+# numbers the models were trained on. OFF-SWITCH, default off: HELIO_DOTLAT=1 (cloud) or ref/dotlat.flag (PC).
+def dotlat_on():
+    return os.environ.get("HELIO_DOTLAT") == "1" or (ROOT / "ref" / "dotlat.flag").exists()
+
+
+_GEODETIC = None
+
+
+def dot_lat(pair, lat):
+    """Where to draw pair 'base-rover' (any case): its geodetic latitude with the switch on, else lat as given."""
+    import numpy as np
+    global _GEODETIC
+    if not dotlat_on() or pd.isna(lat):
+        return lat
+    if _GEODETIC is None:
+        es = ROOT / "ref" / "es_pairs.csv"
+        E = pd.read_csv(es) if es.exists() else pd.DataFrame(columns=["base", "rover"])
+        _GEODETIC = set((E.base.astype(str) + "-" + E.rover.astype(str)).str.lower())
+    if str(pair).lower() in _GEODETIC:
+        return lat
+    return float(np.degrees(np.arctan(np.tan(np.radians(lat)) / (1 - 6.69437999014e-3))))
+
+
 REDIRECT = ('<!doctype html><meta charset="utf-8"><title>Heliograph</title>'
             '<script>location.replace("index.html" + location.search + location.hash)</script>'
             '<a href="index.html">Heliograph</a>')
@@ -140,7 +166,8 @@ def write(R, h, kp_now=None):
     z = zip_centers()
     pl = place_centers()
     lag1 = os.environ.get("HELIO_LAG1") == "1" or (ROOT / "ref" / "use_lag1.flag").exists()   # = rtk_now.lag1_on()
-    pairs = [{"name": f"{r.base.upper()}-{r.rover.upper()}", "lat": round(r.lat, 3), "lon": round(r.lon, 3),
+    pairs = [{"name": f"{r.base.upper()}-{r.rover.upper()}", "lat": round(dot_lat(f"{r.base}-{r.rover}", r.lat), 3),
+              "lon": round(r.lon, 3),
               "km": None if pd.isna(getattr(r, "km", None)) else round(float(r.km), 1),
               "status": r.status, "good": None if pd.isna(getattr(r, "good", None)) else round(float(r.good), 2),
               # an hour older than the rest (late NOAA hour, rtk_now.lag1_on; EarthScope too): only with that switch

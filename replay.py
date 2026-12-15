@@ -95,6 +95,11 @@ def frames_sites(R, h):
         extra = past[~past.pair.isin(sites.pair)].drop_duplicates("pair")[["pair", "lat", "lon"]]
         sites = pd.concat([sites, extra], ignore_index=True)
     sites = sites.reset_index(drop=True)
+    try:   # draw the dots where the live map does (my_spot.dot_lat, switch HELIO_DOTLAT, default off)
+        from my_spot import dot_lat
+        sites["lat"] = [dot_lat(p, la) for p, la in zip(sites.pair, sites.lat)]
+    except ImportError:
+        pass
     pos = {p: i for i, p in enumerate(sites.pair)}
     out = {}
     for t, g in past.groupby("t"):
