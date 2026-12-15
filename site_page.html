@@ -144,6 +144,13 @@ footer .stale{color:var(--warn);display:none;margin-bottom:6px;font-size:13.5px}
 #bars i.gone{background:none;border:1px dashed #262d40;height:100%!important}
 #bars i.cur{box-shadow:0 0 0 1.5px var(--sun)}
 #sticks{display:flex;justify-content:space-between;font-size:11px;color:var(--faint);margin-top:5px}
+#rbar{display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+body.replaying #rbar{display:flex} body.replaying .rhint{display:none}
+.rhint{color:var(--faint)}
+#rbar .rbtn{display:flex;gap:6px}
+#rbar button{background:var(--pane);border:1px solid var(--line);border-radius:7px;padding:3px 10px;color:var(--ink);font-size:13px;cursor:pointer}
+#rbar button:hover{border-color:var(--sun)} #rbar #rnow{color:var(--sun)}
+#segwrap.rp{opacity:.35;pointer-events:none}
 #legend{position:absolute;z-index:500;right:16px;bottom:16px;width:286px;padding:12px 16px;font-size:12.5px;color:#aab0c2}
 #legend .k{display:flex;align-items:center;gap:9px;margin:6px 0} #legend .k svg{flex:none} #legend .k span{flex:1}
 #legend .ks{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:2px 0 6px} #legend .ks span{display:flex;align-items:center;gap:7px}
@@ -250,6 +257,8 @@ body.open #drawer{transform:none}
   <p class=say id=say></p>
   <p class=because id=because></p>
   <div id=extra></div>
+  <p class=trust id=record hidden></p>
+  <p class=trust id=cantsee>The map can’t see trouble at your end: trees or buildings near the antenna, a dropped radio or cell link, or your own base station or correction service. <a href="guide-is-it-the-sky.html">Is it the sky or your setup?</a></p>
   <form id=f><input id=q placeholder="Your address, town or ZIP" autocomplete=street-address inputmode=search aria-label="Address, town or ZIP code"><button type=button class=btn id=me>Locate me</button></form>
   <div id=err></div>
   <div class=natlab id=natlab hidden>Across the country</div>
@@ -417,14 +426,16 @@ const SvgImage = L.Layer.extend({
 });
 // the sky grid (skymap.sky: 2.5 x 5 deg, rows from the south), gaps filled from neighbors, sampled with a smooth
 // (Catmull-Rom) curve so the 5-degree cells don't show
-let SKYA = null;
-if (D.sky) { const G = D.sky; let a = G.v.map(x => x == null ? NaN : x);
+function fillSky(G, v) {   // NaN gaps filled from neighbors, up to 30 passes
+  let a = v.map(x => x == null ? NaN : x);
   for (let pass = 0; pass < 30 && a.some(Number.isNaN); pass++) { const b = a.slice();
     for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) { if (!Number.isNaN(a[r * G.cols + c])) continue;
       const nb = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].filter(([y, x]) => y >= 0 && x >= 0 && y < G.rows && x < G.cols).map(([y, x]) => a[y * G.cols + x]).filter(v => !Number.isNaN(v));
       if (nb.length) b[r * G.cols + c] = nb.reduce((s, v) => s + v, 0) / nb.length; }
     a = b; }
-  SKYA = a; }
+  return a;
+}
+let SKYA = D.sky ? fillSky(D.sky, D.sky.v) : null;
 const cr = (p0, p1, p2, p3, t) => p1 + .5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
 function skyAt(lat, lon) {
   if (!SKYA) return null; const G = D.sky, fy = (lat - G.lat0) / G.dlat, fx = (lon - G.lon0) / G.dlon;
@@ -435,7 +446,8 @@ function skyAt(lat, lon) {
 }
 const SKYB = D.sky ? L.latLngBounds([[D.sky.lat0 - D.sky.dlat / 2, D.sky.lon0 - D.sky.dlon / 2], [D.sky.lat0 + (D.sky.rows - .5) * D.sky.dlat, D.sky.lon0 + (D.sky.cols - .5) * D.sky.dlon]])
   : L.latLngBounds([[10, -145], [65, -50]]);
-if (D.sky) overlay([[SKYB.getSouth(), SKYB.getWest()], [SKYB.getNorth(), SKYB.getEast()]], 380, skyAt, SKY, 'sky', .03).setOpacity(.62).addTo(map);
+const skyLayer = () => overlay([[SKYB.getSouth(), SKYB.getWest()], [SKYB.getNorth(), SKYB.getEast()]], 380, skyAt, SKY, 'sky', .03).setOpacity(.62);
+const LIVESKY = D.sky ? skyLayer().addTo(map) : null;
 // no zooming out past the sky's box (user 2026-12-10: a blue box floating in black looked odd)
 function limits() { map.setMaxBounds(SKYB); map.setMinZoom(Math.max(3, map.getBoundsZoom(SKYB, true))); }
 
@@ -535,7 +547,7 @@ if (window.topojson) Promise.all([getJSON('us-states-10m.json', 'us-atlas@3.0.1/
 // ---------- the aurora edge (OVATION): where the chance of aurora reaches 5%. Storm trouble starts north of it.
 // Quiet days it's far up in Canada (a note gives the distance); in storms it comes down over the U.S. as a glowing line.
 const BORDER = lon => lon < -95 ? 49 : lon < -84 ? 48 : lon < -69 ? 45 : 47;   // rough U.S.-Canada border, enough for "how far north"
-const aurE = D.aurora ? D.aurora.edge : [];
+const aurE = D.aurora ? D.aurora.edge : [], AUR_E = aurE;
 const aurUS = aurE.filter(([lo, la]) => lo >= -125 && lo <= -67);
 const aurGap = aurUS.some(([lo, la]) => la == null) && !aurUS.some(([lo, la]) => la != null) ? Infinity
   : Math.min(...aurUS.filter(([lo, la]) => la != null).map(([lo, la]) => la - BORDER(lo)));
@@ -575,7 +587,7 @@ const you = L.circleMarker([0, 0], {pane: 'dots', radius: 10, color: '#ffc23d', 
 map.on('zoomend', () => map.getPane('risk').style.opacity = map.getZoom() >= 6 ? .55 : 1);
 
 // ---------- hover: what the sky, the upper air and the chance are right here
-const SKYT = new Date(D.sky ? D.sky.t : D.asof);   // local solar time at a longitude, for 'daytime' / 'night'
+let SKYT = new Date(D.sky ? D.sky.t : D.asof);   // local solar time at a longitude, for 'daytime' / 'night'
 const solar = lon => ((SKYT.getUTCHours() + SKYT.getUTCMinutes() / 60 + lon / 15) % 24 + 24) % 24;
 const noHover = matchMedia('(hover: none)').matches;
 addEventListener('scroll', () => ttl.style.display = 'none', {passive: true});
@@ -583,12 +595,12 @@ addEventListener('touchstart', e => { if (!e.target.closest('#days,#bars')) ttl.
 const skyWord = v => v < 8 ? 'thin' : v < 16 ? 'moderate' : v < 28 ? 'thick' : 'very thick';
 map.on('mousemove', e => {
   if (noHover) return;
-  const {lat, lng} = e.latlng, sv = skyAt(lat, lng), tv = turbAt(lat, lng), cv = D.chance ? chanceAt(lat, lng, KEY) : null;
+  const {lat, lng} = e.latlng, sv = skyAt(lat, lng), tv = RI == null ? turbAt(lat, lng) : null, cv = D.chance ? chanceAt(lat, lng, KEY) : null;
   if (sv == null || e.originalEvent.target.closest('.leaflet-interactive,.dot')) { ttl.style.display = 'none'; return; }
   const t = solar(lng), day = t >= 7 && t < 17 ? 'daytime' : t >= 19 || t < 5 ? 'night' : t < 12 ? 'dawn' : 'dusk';
   let h = `The sky GPS signals cross: <b>${skyWord(sv)}</b> <span class=m>(${day})</span>`;
   if (tv != null && tv >= 10) h += `<br>Upper-air turbulence, last hour: <b>${turbWord(tv)}</b>` + (lat < 31.5 ? ' <span class=m>(common this far south)</span>' : '');
-  if (cv != null && cv >= RISK_MIN) h += `<br>Chance of RTK trouble${KEY === 'p2' ? ' in 2 hours' : ''}: <b>${inTen(cv)}</b>`;
+  if (cv != null && cv >= RISK_MIN) h += `<br>Chance of RTK trouble${KEY === 'p2' ? ' in 2 hours' : KEY[0] === 'r' ? ' that hour' : ''}: <b>${inTen(cv)}</b>`;
   ttl.innerHTML = h; ttl.style.display = 'block';
   ttl.style.left = Math.min(innerWidth - ttl.offsetWidth - 8, e.originalEvent.clientX + 14) + 'px'; ttl.style.top = (e.originalEvent.clientY + 12) + 'px';
 });
@@ -600,23 +612,29 @@ map.on('click', e => setSpot(e.latlng.lat, e.latlng.lng, '', 'map'));
 const TURB_SEEN = TG ? TG.some(v => v >= 15 && v !== 255) : false;
 const KINDS = new Set(D.pairs.map(p => DOTCLS[st(p.status)]).filter(Boolean));
 function legend() {
+  // in a replay (RI set) the key describes that hour: its sky time, its test sites; no turbulence or aurora layers
+  const rp = RI != null && RP, rs = rp ? RP.s[RI] : null;
+  const skyT = rp ? (RP.sky[RI] ? RP.sky[RI][0] : null) : D.sky ? D.sky.t : null;
+  const turbSeen = !rp && TURB_SEEN, aurE = rp ? [] : AUR_E;
+  const kindSet = rp ? new Set([...rs].map(c => RCLS[c]).filter(Boolean)) : KINDS;
+  const nHidden = rp ? [...rs].filter(c => !RCLS[c]).length : hidden;
   const sr = [3, 7, 12, 17, 22, 28, 36, 48].map(v => `rgb(${SKY(v).slice(0, 3).map(Math.round)})`).join(',');
   const rr = [14, 20, 30, 40, 65, 90].map(v => { const c = RISK(v); return `rgba(${c.slice(0, 3).map(Math.round)},${c[3]})`; }).join(',');
-  const pk = SHOWN ? SHOWN.peak : 0, when = KEY === 'p2' ? 'in 2 hours' : 'now';
+  const pk = SHOWN ? SHOWN.peak : 0, when = KEY === 'p2' ? 'in 2 hours' : KEY[0] === 'r' && RP ? `then (${rLab(RP.hours[+KEY.slice(1)])})` : 'now';
   const b = map._loaded && map.getBounds(), aurSeen = !!b && aurE.some(([lo, la]) => la != null && b.contains([la, lo]));
   const aurAbove = !!b && aurE.some(([lo, la]) => la != null && la > b.getNorth());
   const dot = c => `<span class="dot ${c}" style="position:relative;display:inline-block;width:14px;height:14px"><i></i></span>`;
-  const kinds = [['d-ok', 'holding a fix'], ['d-slow', 'spotty'], ['d-bad', 'losing it'], ['d-fault', 'station fault']].filter(([c]) => c === 'd-ok' || KINDS.has(c));
-  $('legkeys').innerHTML = (D.sky ? `<div>The sky GPS signals pass through <span class=src>&middot; NOAA, ${new Date(D.sky.t).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}</span></div>
+  const kinds = [['d-ok', 'holding a fix'], ['d-slow', 'spotty'], ['d-bad', 'losing it'], ['d-fault', 'station fault']].filter(([c]) => c === 'd-ok' || kindSet.has(c));
+  $('legkeys').innerHTML = (D.sky ? `<div>The sky GPS signals pass through <span class=src>&middot; NOAA, ${skyT ? new Date(skyT).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : 'now (none kept for that hour)'}</span></div>
     <div class=ramp style="background:linear-gradient(90deg,${sr})"></div><div class=ends><span>thin (night)</span><span>thick (day)</span></div>` : '') +
-    (TURB_SEEN ? `<div class="k gap"><svg width=22 height=10><ellipse cx=11 cy=5 rx=10 ry=4 fill="rgb(190,150,255)" opacity=.45 /></svg><span>Upper-air turbulence, last hour</span></div>` : '') +
+    (turbSeen ? `<div class="k gap"><svg width=22 height=10><ellipse cx=11 cy=5 rx=10 ry=4 fill="rgb(190,150,255)" opacity=.45 /></svg><span>Upper-air turbulence, last hour</span></div>` : '') +
     (pk >= RISK_MIN ? `<div class=gap>Chance of RTK trouble ${when}</div>
     <div class=ramp style="background:linear-gradient(90deg,${rr})"></div><div class=ends><span>slow fixes</span><span>likely trouble</span></div>` : '') +
     (SHOWN && SHOWN.n ? '<div class=k><svg width=22 height=10><rect x=1 y=1 width=20 height=8 rx=4 fill=none stroke="#fff" stroke-width=1.6 /></svg><span>Wait if you can: about 4 in 10 or more</span></div>' : '') +
     (aurE.length ? `<div class="k gap"><svg width=22 height=8><path d="M1 6 Q11 0 21 4" stroke="#6dffbf" stroke-width=2 fill=none /></svg><span>Aurora edge: storm trouble starts north of it` +
       (aurSeen ? '' : `. Today it’s ${aurGap === Infinity ? 'far north in Canada' : `about ${aurMi.toLocaleString()} miles north of the border`}, ${aurAbove ? 'above the top of the map' : 'off the map'}`) + `</span></div>` : '') +
     `<div class="k gap">Test sites</div><div class=ks>${kinds.map(([c, w]) => `<span>${dot(c)}${w}</span>`).join('')}</div>` +
-    (hidden ? `<div class=src>${hidden} test site${hidden > 1 ? 's' : ''} with no data this hour not shown</div>` : '');
+    (nHidden ? `<div class=src>${nHidden} test site${nHidden > 1 ? 's' : ''} with no data ${rp ? 'that' : 'this'} hour not shown</div>` : '');
 }
 map.on('moveend', () => { if (SHOWN !== undefined) legend(); });
 // the key folds away (at 1100-1300 px wide its full height covers the Southeast); open by default on big screens,
@@ -645,6 +663,100 @@ function strip() {
       (s[1] && sh(s) < .1 ? ' <span class=m>(likely station faults, not the sky)</span>' : ''));
     ttl.style.display = 'block'; ttl.style.left = Math.min(innerWidth - ttl.offsetWidth - 8, e.clientX + 12) + 'px'; ttl.style.top = (e.clientY - 34) + 'px'; };
   $('bars').onmouseleave = () => ttl.style.display = 'none';
+}
+
+// ---------- the last 48 hours as a replay (replay.py, 2026-12-14): click an hour in the strip to see the map as it
+// was then: that hour's chance of trouble, the sky, and every test site. Loaded only on the first click.
+let RP = null, RI = null, RPLAY = null, RSKY = null, RDOTS = null, RKEY0 = 'p0';
+const RCLS = {o: 'd-ok', r: 'd-slow', d: 'd-slow', b: 'd-bad', f: 'd-fault'};
+const RWORD = {o: 'holding a fix', r: 'recovering', d: 'spotty', b: 'losing its fix', f: 'failing, likely a station fault'};
+const b64u8 = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+async function inflate(s) {
+  const st = new Blob([b64u8(s)]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return new Uint8Array(await new Response(st).arrayBuffer());
+}
+async function replayLoad() {
+  if (RP) return RP;
+  const r = await (await fetch(D.replay.url)).json();
+  const same = D.chance && r.grid && r.grid.rows === D.chance.grid.rows && r.grid.cols === D.chance.grid.cols;
+  r.g = await Promise.all(r.p0.map(s => s && same ? inflate(s) : null));
+  r.k = await Promise.all(r.sky.map(s => s && D.sky ? inflate(s[1]) : null));
+  return RP = r;
+}
+const rLab = t => new Date(t.replace(/Z$/, ':00Z')).toLocaleString([], {weekday: 'short', hour: 'numeric'});
+function replayShow(i) {
+  const n = RP.hours.length;
+  if (i == null || i >= n - 1) return replayExit();          // the last hour is now: the live map
+  i = Math.max(0, i);
+  if (RI == null) { RKEY0 = KEY; $('segwrap').classList.add('rp'); map.getPane('dots').style.display = 'none';
+    map.getPane('turb').style.display = 'none'; map.getPane('aurora').style.display = 'none'; document.body.classList.add('replaying'); }
+  RI = i; SKYT = new Date(RP.hours[i].replace(/Z$/, ':30Z'));
+  // sky: that hour's map, gaps filled and drawn the same way as the live one
+  if (RSKY) map.removeLayer(RSKY);
+  if (RP.k[i]) { SKYA = fillSky(D.sky, Array.from(RP.k[i], v => v === 255 ? null : v / 2)); LIVESKY && map.removeLayer(LIVESKY); RSKY = skyLayer().addTo(map); }
+  else { SKYA = fillSky(D.sky, D.sky.v); RSKY = null; LIVESKY && !map.hasLayer(LIVESKY) && LIVESKY.addTo(map); }
+  // trouble: the grid as the map showed it that hour, through the live drawing code
+  const key = 'r' + i;
+  if (RP.g[i]) { GRID[key] = RP.g[i]; showTrouble(key); }
+  else { if (SHOWN) { SHOWN.img && map.removeLayer(SHOWN.img); SHOWN.outline && map.removeLayer(SHOWN.outline); } SHOWN = null; DIM && map.removeLayer(DIM); KEY = key; legend(); }
+  // test sites as they were
+  if (RDOTS) map.removeLayer(RDOTS);
+  const s = RP.s[i], st = RP.sites, ms = [];
+  let bad = 0, scored = 0, fault = 0;
+  for (let k = 0; k < st.name.length; k++) { const c = s[k]; if (!RCLS[c]) continue; scored++; if (c === 'b' || c === 'd') bad++; if (c === 'f') fault++;
+    ms.push(L.marker([st.lat[k], st.lon[k]], {pane: 'rdots', icon: L.divIcon({className: 'dot ' + RCLS[c], html: '<i></i>', iconSize: [20, 20]}), keyboard: false, interactive: true})
+      .bindTooltip(`<b>${esc(st.name[k])}</b><br><span class=m>${rLab(RP.hours[i])}: ${RWORD[c]}</span>`, {className: 'tip', direction: 'top', offset: [0, -8]})); }
+  RDOTS = L.layerGroup(ms).addTo(map);
+  const kp = RP.kp[i];
+  $('rwhen').innerHTML = `<b>${rLab(RP.hours[i])}</b> <span class=m>&middot; ${scored ? `${bad} of ${scored} test sites with trouble` + (fault ? ` (+${fault} likely station fault${fault > 1 ? 's' : ''})` : '') : 'no test-site record'}` +
+    (kp != null ? ` &middot; storm level ${Math.round(kp)} of 9` : '') + (RP.k[i] ? '' : ' &middot; no sky map for this hour') + '</span>';
+  document.querySelectorAll('#bars i').forEach(b => b.classList.toggle('cur', +b.dataset.i === RBAR(i)));
+}
+const RBAR = i => (D.strip || []).findIndex(s => s[0] === RP.hours[i]);
+function replayExit() {
+  replayStop();
+  if (RI == null) return;
+  RI = null; SKYT = new Date(D.sky ? D.sky.t : D.asof); document.body.classList.remove('replaying'); $('segwrap').classList.remove('rp');
+  if (RSKY) { map.removeLayer(RSKY); RSKY = null; }
+  SKYA = D.sky ? fillSky(D.sky, D.sky.v) : null; if (LIVESKY && !map.hasLayer(LIVESKY)) LIVESKY.addTo(map);
+  if (RDOTS) { map.removeLayer(RDOTS); RDOTS = null; }
+  for (const k of Object.keys(TROUBLE)) if (k[0] === 'r') delete TROUBLE[k];
+  map.getPane('dots').style.display = ''; map.getPane('turb').style.display = ''; map.getPane('aurora').style.display = '';
+  showTrouble(RKEY0);
+  const n = (D.strip || []).length;
+  document.querySelectorAll('#bars i').forEach(b => b.classList.toggle('cur', +b.dataset.i === n - 1));
+}
+function replayStop() { if (RPLAY) { clearInterval(RPLAY); RPLAY = null; } $('rplay') && ($('rplay').textContent = 'Play'); }
+function replayPlay() {
+  if (RPLAY) return replayStop();
+  if (RI == null || RI >= RP.hours.length - 2) replayShow(0);
+  $('rplay').textContent = 'Pause';
+  RPLAY = setInterval(() => { if (RI == null || RI >= RP.hours.length - 2) { replayExit(); return; } replayShow(RI + 1); }, 650);
+}
+function replaySetup() {
+  if (!D.replay || D.replay.n < 2 || !window.DecompressionStream || !D.strip || $('strip').hidden) return;
+  map.createPane('rdots').style.zIndex = 450;
+  const t = $('strip').querySelector('.t span');
+  t.innerHTML += ' <span class=rhint>&middot; click an hour to replay it</span>';
+  const bar = document.createElement('div'); bar.id = 'rbar';
+  bar.innerHTML = `<span id=rwhen></span><span class=rbtn><button type=button id=rprev aria-label="Hour before">&lsaquo;</button><button type=button id=rplay>Play</button><button type=button id=rnext aria-label="Hour after">&rsaquo;</button><button type=button id=rnow>Back to now</button></span>`;
+  $('strip').querySelector('.t').after(bar);
+  const go = async f => { try { await replayLoad(); } catch (e) { $('rwhen').textContent = 'Replay could not load.'; document.body.classList.add('replaying'); return; } f(); };
+  // phones (2026-12-15): the strip sits under the map, so a tap there could change a map scrolled out of view.
+  // If under 60% of the map shows, scroll so map, key and strip all fit (strip at the bottom), else the map's top.
+  const toMap = () => { if (!PHONE.matches) return;
+    const m = $('mapwrap').getBoundingClientRect(), s = $('strip').getBoundingClientRect();
+    if (Math.min(m.bottom, innerHeight) - Math.max(m.top, 0) >= m.height * 0.6) return;
+    scrollBy({top: s.bottom - m.top <= innerHeight - 16 ? s.bottom - innerHeight + 8 : m.top - 8, behavior: 'smooth'}); };
+  $('bars').addEventListener('click', e => { const b = e.target.closest('i[data-i]'); if (!b) return; replayStop();
+    const h = D.strip[+b.dataset.i][0]; go(() => { replayShow(RP.hours.indexOf(h)); toMap(); }); });
+  $('bars').style.cursor = 'pointer';
+  $('rprev').onclick = () => { replayStop(); replayShow(RI - 1); toMap(); };
+  $('rnext').onclick = () => { replayStop(); replayShow(RI + 1); toMap(); };
+  $('rplay').onclick = () => go(() => { replayPlay(); toMap(); });
+  $('rnow').onclick = replayExit;
+  addEventListener('keydown', e => { if (RI == null || e.target.closest('input,textarea')) return;
+    if (e.key === 'ArrowLeft') { replayStop(); replayShow(RI - 1); } else if (e.key === 'ArrowRight') { replayStop(); replayShow(RI + 1); } else if (e.key === 'Escape') replayExit(); });
 }
 
 // phones: the key and the strip go under the map instead of over it (a 50vh map has no room for them)
@@ -1107,6 +1219,21 @@ function scorecard() {
   }
 }
 
+// ---------- Track record in the card (2026-12-13, from an outside review: confidence at a glance). A day counts as
+// right when the map's average chance and the share of test-site hours with trouble fall in the same band, the bands
+// of the scorecard table (under 10%, 10-30, 30-60, 60+); the two averages are shown too, so quiet weeks don't oversell it.
+function record() {
+  const el = $('record'), ds = ((D.score && D.score.days) || []).filter(d => d.n).slice(-30);
+  if (ds.length < 3) { el.hidden = true; return; }
+  const band = x => x < 10 ? 0 : x < 30 ? 1 : x < 60 ? 2 : 3, pc = x => (x < 10 ? x.toFixed(1) : Math.round(x)) + '%';
+  const right = ds.filter(d => band(d.said) === band(d.happened)).length, N = ds.reduce((a, d) => a + d.n, 0);
+  const said = ds.reduce((a, d) => a + d.said * d.n, 0) / N, hap = ds.reduce((a, d) => a + d.happened * d.n, 0) / N;
+  el.innerHTML = `<b>Track record:</b> right on ${right} of the last ${ds.length} days. The map said ${pc(said)} on average; trouble showed up in ${pc(hap)} of test-site hours. <a href="#scoresec" id=recmore>How the map did</a>`;
+  el.hidden = false;
+  $('recmore').onclick = e => { if (getComputedStyle($('moreb')).display === 'none') return;   // phones: the section is in the page
+    e.preventDefault(); document.body.classList.add('more'); $('scoresec').scrollIntoView({block: 'start'}); };
+}
+
 // ---------- About
 const DOTMEANS = {ok: 'Held an accurate fix most of the last 15 minutes.', recovering: 'Back to working after failing an hour ago; in big storms these fail again about 1 time in 3.',
   degraded: 'Holding a fix only part of the time.', failing: 'Mostly no accurate fix.', 'station?': 'Failing while every test site nearby is fine, so likely a fault at the station.',
@@ -1125,7 +1252,7 @@ $('asof').textContent = `Status as of ${local(D.asof)}; NOAA data runs 1–2 hou
 const age = (Date.now() - Date.parse(D.asof)) / 3600e3;
 if (age > 3) { $('stale').style.display = 'block';
   $('stale').textContent = `Not updated in ${Math.round(age)} hours, so conditions may have changed. Treat this as out of date until it updates.`; }
-outlook(); cme(); sats(); scorecard(); strip();
+outlook(); cme(); sats(); scorecard(); record(); strip(); replaySetup();
 $('natrow').innerHTML = (D.kp != null ? `<div>Storm level<b>${Math.round(D.kp)} of 9</b></div>` : '') + (aurWords ? `<div>Aurora edge<b>${aurWords}</b></div>` : '') +
   `<div>Sites working<b>${okN} of ${live.length}</b></div>`;
 if (D.test) { $('test').hidden = false; $('test').textContent = D.test; }
