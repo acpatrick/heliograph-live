@@ -27,6 +27,12 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
     sys.argv = [str(ROOT / "rtk_now.py")]
     runpy.run_path(str(ROOT / "rtk_now.py"), run_name="__main__")
+    if os.environ.get("HELIO_LOCATECTA") == "1":     # 2026-12-16: guide pages rebuilt from guides.py, not carried over
+        try:
+            import guides
+            print("guides:", guides.write())
+        except Exception as e:
+            print("guides failed (site copies kept):", type(e).__name__, e)
     import publish
     res = publish.publish()
     print("publish:", res)
