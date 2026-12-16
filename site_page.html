@@ -1269,7 +1269,9 @@ const q = new URLSearchParams(location.search).get('q'), hm = location.hash.matc
 let saved = null; try { if (REMEMBER) saved = JSON.parse(localStorage.getItem('heliograph.spot')); else localStorage.removeItem('heliograph.spot'); } catch (e) {}
 // labels that are no real name: earlier pages saved coordinates, 'Your location' or 'Spot you picked on the map'
 const unnamed = s => !s.label || s.label === UNNAMED || /^-?[\d.]+, -?[\d.]+$/.test(s.label) || ['Your location', 'Spot you picked on the map'].includes(s.label);
-if (location.hash === '#about') { render(saved); about(); }
+// #locate: the guides' "Check RTK at your spot now" button (2026-12-16) opens the map and runs Locate me at once
+if (location.hash === '#locate') { history.replaceState(null, '', location.pathname + location.search); render(saved); $('me').click(); }
+else if (location.hash === '#about') { render(saved); about(); }
 else if (q) { render(null); $('q').value = q; search(q); }
 else if (hm) {      // a reload or bookmark of this device's own spot keeps its name; a shared link gets the nearest town
   const same = saved && Math.abs(saved.lat - +hm[1]) < 1e-4 && Math.abs(saved.lon - +hm[2]) < 1e-4;
