@@ -20,17 +20,27 @@ def git(*a):
 def write_feed():
     """RSS feed of storm reports (2026-11-30): one entry per report, newest first, so people can follow along
     without signing up for anything."""
+    import html
     import re
     from email.utils import format_datetime
+    from xml.sax.saxutils import escape
+    # HELIO_FEEDDESC=1 or ref/feeddesc.flag (2026-12-16, default off): each entry's text is the storm page's own
+    # summary (sites lost, worst share) instead of "How RTK GPS held up across the US: rTK during ...", whose
+    # lowercased first letter read as a typo. The home page's Recent list and feed readers show it.
+    page_desc = os.environ.get("HELIO_FEEDDESC") == "1" or (ROOT / "ref" / "feeddesc.flag").exists()
     items = []
     for f in sorted(SITE.glob("storm-*.html"), reverse=True):
         t = f.read_text(encoding="utf-8")
         m = re.search(r"<title>(?:Heliograph: )?([^<]+)</title>", t)
         day = datetime.strptime(f.stem[6:16], "%Y-%m-%d").replace(tzinfo=timezone.utc, hour=12)
         title = (m.group(1) if m else f.stem).replace("&", "&amp;")
+        desc = f"How RTK GPS held up across the US: {title[0].lower() + title[1:]}."
+        d = re.search(r'<meta name="description" content="([^"]+)"', t) if page_desc else None
+        if d:
+            desc = escape(html.unescape(d.group(1)))
         items.append(f"<item><title>{title}</title><link>https://acpatrick.github.io/heliograph/{f.name}</link>"
                      f"<guid>https://acpatrick.github.io/heliograph/{f.name}</guid><pubDate>{format_datetime(day)}</pubDate>"
-                     f"<description>How RTK GPS held up across the US: {title[0].lower() + title[1:]}.</description></item>\n")
+                     f"<description>{desc}</description></item>\n")
     (SITE / "feed.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Heliograph storm reports</title>'
                                    "<link>https://acpatrick.github.io/heliograph/</link><description>How RTK GPS held up across the US "
                                    "during each big solar storm.</description><language>en-us</language>\n" + "".join(items)

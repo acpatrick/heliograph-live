@@ -70,6 +70,9 @@ jobs:
           HELIO_REPLAY_REC: "1"
           HELIO_FILLGUARD: "1"
           HELIO_DOTLAT: "1"
+          HELIO_ICON: "1"
+          HELIO_FEEDDESC: "1"
+          HELIO_NPS: "1"
           HELIO_NOPUSH: ${{ inputs.dry_run && '1' || '' }}
         run: python ci_run.py
       - name: Keep this run's results for checking
