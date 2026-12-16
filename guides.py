@@ -3,6 +3,7 @@ Written to out/guide-*.html (published with the rest; listed in the sitemap). Nu
 (rtk_par_relabel.py --all5days: 41 test sites, 299 days, partial fixing as the live map; rtk_v2par_all5_hours.csv).
     python guides.py"""
 import html
+import os
 from pathlib import Path
 
 import usmap
@@ -130,6 +131,9 @@ ripple, and those ripples hit the signals differently from moment to moment, so 
 
 
 def write():
+    # HELIO_LOCATECTA=1 or ref/locatecta.flag (2026-12-16, default off): the button opens the map and runs Locate me
+    # (index.html#locate). Turn on only once the live page (site_page.html) handles #locate.
+    cta = "index.html#locate" if os.environ.get("HELIO_LOCATECTA") == "1" or (ROOT / "ref" / "locatecta.flag").exists() else "index.html"
     links = "".join(f'<a href="{name}">{html.escape(t)}</a>' for name, (t, _, _) in PAGES.items())
     for name, (title, desc, body) in PAGES.items():
         page = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -138,19 +142,20 @@ def write():
                 f'<meta property="og:title" content="{html.escape(title)}"><meta property="og:description" content="{html.escape(desc)}">'
                 f'<meta property="og:image" content="https://acpatrick.github.io/heliograph/og.png"><meta name="twitter:card" content="summary_large_image">'
                 f'<style>{usmap.CSS}{EXTRA_CSS}</style></head><body>{usmap.BRAND}<div class="guide"><h1>{html.escape(title)}</h1>'
-                f'<p class="sub">{html.escape(desc)}</p>{body}<a class="cta" href="index.html">Check RTK at your spot now</a>'
+                f'<p class="sub">{html.escape(desc)}</p>{body}<a class="cta" href="{cta}">Check RTK at your spot now</a>'
                 f'<div class="more"><b>More guides</b>{links}</div></div></body></html>')
         if "—" in page:
             raise SystemExit(f"{name}: no em dashes in public writing")
         (OUT / name).write_text(page, encoding="utf-8")
-    write_404(links)
+    write_404(links, cta != "index.html")
     return list(PAGES)
 
 
-def write_404(links):
+def write_404(links, locate=False):
     """'Page not found' (2026-12-01). GitHub Pages serves it for any missing address under /heliograph/, at any depth,
     so every link is absolute."""
     base = "/heliograph/"
+    go = base + "#locate" if locate else base
     brand = (usmap.BRAND.replace('href="index.html"', f'href="{base}"')
              .replace('href="guide-', f'href="{base}guide-').replace('href="storms.html"', f'href="{base}storms.html"'))
     more = links.replace('href="guide-', f'href="{base}guide-')
@@ -158,7 +163,7 @@ def write_404(links):
             '<meta name="color-scheme" content="dark"><meta name="robots" content="noindex"><title>Page not found | Heliograph</title>'
             f'<style>{usmap.CSS}{EXTRA_CSS}</style></head><body>{brand}<div class="guide"><h1>That page isn\'t here</h1>'
             '<p class="sub">The link may be old or mistyped. Here\'s where to go instead.</p>'
-            f'<a class="cta" href="{base}">Check RTK at your spot now</a>'
+            f'<a class="cta" href="{go}">Check RTK at your spot now</a>'
             f'<p><a href="{base}storms.html">Past storms, site by site</a></p>'
             f'<div class="more"><b>Guides</b>{more}</div></div></body></html>')
     if "—" in page:
