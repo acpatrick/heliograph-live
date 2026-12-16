@@ -102,7 +102,8 @@ def heartbeat(R, h, chance=None):
             par = "par " if use_par() else ""
         except Exception:
             par = ""
-        out["chance_model"] = par + ("turbulence + GloTEC" if chance.get("glotec") else "turbulence" if chance.get("turb") else "base")
+        out["chance_model"] = par + ("turbulence + GloTEC" if chance.get("glotec") else "turbulence" if chance.get("turb") else "base") \
+            + (" + NPS" if chance.get("nps") else "")
         out["turbulence_stations"] = len(chance["turb"]) if chance.get("turb") else 0
     else:
         out["chance_model"] = "none (chance step failed)"

@@ -166,7 +166,7 @@ def chances(R, D=None):
            "grid": {"lat0": LAT0, "lon0": LON0, "step": STEP, "rows": LA.shape[0], "cols": LA.shape[1]},
            "floor": round(100 * M.get("quiet_floor_0", 0.033), 1),
            "turb": [[round(r.lat, 2), round(r.lon, 2), round(r.o05, 2)] for r in G.itertuples()] if use_t else None,
-           "glotec": use_g}
+           "glotec": use_g, "nps": use_n}   # nps: heartbeat label (share.py), only True with HELIO_NPS on
     for lead in (0, 2):
         if use_t:
             raw = M["models"][lead].predict_proba(F[M["features"]].values)[:, 1]
