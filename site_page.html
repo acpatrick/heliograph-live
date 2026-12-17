@@ -95,7 +95,15 @@ h3{font-size:16px;font-weight:700;color:var(--ink);margin:30px 0 8px}
 .olkey span{display:inline-flex;align-items:center;gap:6px} .olkey i{width:12px;height:12px;border-radius:3px}
 .fine{font-size:12.5px;color:var(--faint);margin:8px 0 0}
 #scchart svg{display:block;width:100%;height:auto;margin:4px 0 0} #scchart text{fill:var(--faint);font-size:11px}
-.olkey i.ln{height:2px;border-radius:1px} #scoresec [hidden]{display:none}
+.olkey i.ln{height:2px;border-radius:1px}
+/* next 4 weeks (outlook27.py): a month grid, marked days in the storm color with their 1-in-N */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cal b{font-size:11px;color:var(--faint);font-weight:500;text-align:center;padding-bottom:2px}
+.cal i{font-style:normal;height:40px;border-radius:5px;background:var(--quiet);font-size:12px;color:var(--mute);padding:4px 5px;
+ display:flex;flex-direction:column;justify-content:space-between;line-height:1.1;cursor:default;white-space:nowrap;overflow:hidden}
+.cal i.gone{background:transparent}
+.cal i.hi{background:var(--slow);color:#1a1300;font-weight:600} .cal i small{font-size:10.5px;font-weight:600}
+.cal i.now{box-shadow:0 0 0 2px var(--pane),0 0 0 3.5px var(--sun)} #scoresec [hidden]{display:none}
 .sctab{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 0;font-variant-numeric:tabular-nums}
 .sctab th{font-weight:600;color:var(--mute);text-align:right;padding:4px 0 4px 8px;border-bottom:1px solid var(--line)}
 .sctab td{text-align:right;padding:4px 0 4px 8px;color:var(--ink)} .sctab th:first-child,.sctab td:first-child{text-align:left;padding-left:0}
@@ -294,6 +302,14 @@ body.open #drawer{transform:none}
   <p class=sats id=sats hidden></p>
  </section>
 
+ <section id=calsec hidden>
+  <h3>Coming weeks</h3>
+  <p class=olsum id=calsum></p>
+  <div class=cal id=cal></div>
+  <div class=olkey><span><i style="background:var(--quiet)"></i>Normal</span><span><i style="background:var(--slow)"></i>Storm more likely</span></div>
+  <p class=fine id=calfine></p>
+ </section>
+
  <section id=scoresec hidden>
   <h3>How the map did</h3>
   <p class=olsum id=scsum></p>
@@ -345,7 +361,7 @@ body.open #drawer{transform:none}
  <details class=more><summary>Privacy, sources and fine print</summary>
   <p><b>Privacy.</b> Your spot is remembered on this device only. ZIP codes, towns and counties are looked up inside this page and never leave your browser. A street address is looked up through OpenStreetMap (address search &copy; OpenStreetMap contributors). We count visits anonymously with Cloudflare Web Analytics: no cookies, nothing that identifies you.</p>
   <p><b>Limits.</b> Our test sites fail about 1 hour in 30 even on calm days. That comes from how we test (free RTK software on NOAA reference stations), not from the sky, so near that level we just say normal. Our tests run GPS+GLONASS RTK with partial fixing, the way many current receivers fix. Until December 3, 2026 we used an older, stricter setup, which had about 5% more failing hours in G1 to G3 storms. NOAA's storm forecast often misses the timing by hours, and most solar eruption warnings fizzle.</p>
-  <p><b>Sources.</b> GPS station data, upper-atmosphere maps (GloTEC), the aurora edge (OVATION), storm levels, forecasts and solar wind: NOAA. More western station data: EarthScope Consortium, through the NSF GAGE Facility. Solar eruption forecasts: NASA. GPS satellite outage notices: U.S. Coast Guard Navigation Center (CelesTrak's copy as a backup). Town, county and ZIP centers: US Census. Place names: Esri. State and country outlines: US Census Bureau (us-atlas), Natural Earth. Typeface: Atkinson Hyperlegible (Braille Institute, SIL Open Font License). Built with AI-assisted code (Claude).</p>
+  <p><b>Sources.</b> GPS station data, upper-atmosphere maps (GloTEC), the aurora edge (OVATION), storm levels, forecasts and solar wind: NOAA. More western station data: EarthScope Consortium, through the NSF GAGE Facility. Solar eruption forecasts: NASA. Past storm levels for the 4-week outlook: GFZ Potsdam (Kp, CC BY 4.0). GPS satellite outage notices: U.S. Coast Guard Navigation Center (CelesTrak's copy as a backup). Town, county and ZIP centers: US Census. Place names: Esri. State and country outlines: US Census Bureau (us-atlas), Natural Earth. Typeface: Atkinson Hyperlegible (Braille Institute, SIL Open Font License). Built with AI-assisted code (Claude).</p>
   <p><b>No guarantee.</b> Free information, not a warranty. The NOAA stations we test aren't your receiver, so always check your own equipment before relying on it for work that has to be right.</p>
  </details>
  <p class=fine style="margin-top:14px">Heliograph is a Perilune project, alongside <a href="https://acpatrick.github.io/cutline/">Cutline</a>, a map of forest clearing in Virginia. Questions, press or partnerships: <a href="mailto:perilune.gps@gmail.com">perilune.gps@gmail.com</a>.</p>
@@ -1142,6 +1158,49 @@ function cme() {
   else el.innerHTML = '<b>Nothing from the Sun is headed straight for Earth.</b> A strong storm in the next couple of days is about a third as likely as usual.';
 }
 
+// ---------- next 4 weeks (outlook27.py, 2026-12-17): NOAA's 27-day outlook turned into the chance of a storm day, with
+// what the Sun did 27 and 54 days earlier. Tested held out by year on 843 outlooks, 2010-26 (outlook27_test.py):
+// a marked day (chance 15%+) brought a storm 24% of the time vs 7% otherwise; RTK trouble at a site ~1.3x usual.
+function cal27() {
+  const C = D.cal27, sec = $('calsec');
+  if (!C || !C.days || !C.days.length) { sec.hidden = true; return; }
+  const day = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const left = C.days.filter(([s]) => day(s) >= t0);
+  if (left.length < 7) { sec.hidden = true; return; }      // NOAA late with a new issue: no stub of a calendar
+  sec.hidden = false;
+  const oneIn = p => Math.max(2, Math.round(1 / p));
+  const wd = d => d.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric'});
+  const runs = []; let cur = null;
+  left.forEach(([s, p]) => {
+    const d = day(s);
+    if (p < C.flag) { cur = null; return; }
+    if (cur) { cur.end = d; cur.p = Math.max(cur.p, p); } else runs.push(cur = {start: d, end: d, p});
+  });
+  const marked = left.filter(([, p]) => p >= C.flag).length;
+  $('calsum').innerHTML = !runs.length ? `<b>Nothing stands out</b> through ${wd(day(left[left.length - 1][0]))}.` :
+    runs.length > 2 ? `<b>Storm more likely on ${marked} days</b>, marked below. Other days look normal.` :
+    '<b>Storm more likely</b> ' + runs.map(r => (+r.start === +r.end ? wd(r.start) : `${wd(r.start)} to ${wd(r.end)}`) +
+      ` (about 1 in ${oneIn(r.p)})`).join(' and ') + '. Other days look normal.';
+  const P = Object.fromEntries(C.days), last = day(C.days[C.days.length - 1][0]);
+  let g = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<b>${x}</b>`).join('');
+  const s0 = new Date(t0); s0.setDate(s0.getDate() - s0.getDay());
+  for (const d = new Date(s0); d <= last; d.setDate(d.getDate() + 1)) {
+    const p = P[iso(d)];
+    if (d < t0 || p == null) { g += '<i class=gone></i>'; continue; }
+    const hi = p >= C.flag, lab = d.getDate() === 1 || +d === +t0 ? d.toLocaleDateString([], {month: 'short', day: 'numeric'}) : d.getDate();
+    const say = d.toLocaleDateString([], {weekday: 'long', month: 'long', day: 'numeric'}) + ': ' +
+      (hi ? `storm more likely, about 1 in ${oneIn(p)}` : 'normal, like most days');
+    g += `<i class="${hi ? 'hi' : ''}${+d === +t0 ? ' now' : ''}" title="${say}" aria-label="${say}">${lab}${hi ? `<small>1 in ${oneIn(p)}</small>` : ''}</i>`;
+  }
+  $('cal').innerHTML = g;
+  $('calfine').textContent = `From NOAA’s 27-day outlook (issued ${day(C.issued).toLocaleDateString([], {month: 'long', day: 'numeric'})}), ` +
+    'which follows dark patches on the Sun that come back every 27 days as it turns. On a marked day a storm comes about 1 time in 4, ' +
+    'and RTK trouble at a site is about 30% more likely than usual. Most storms, and nearly all strong ones, give only 1 to 3 days’ notice, ' +
+    'so the 2-day forecast above matters more.';
+}
+
 // ---------- GPS satellite outage notices (gpssats.py, U.S. Coast Guard NAVCEN): part of 'is it me or the sky?'
 function sats() {
   const el = $('sats'), G = D.gps;
@@ -1254,7 +1313,7 @@ $('asof').textContent = `Status as of ${local(D.asof)}; NOAA data runs 1–2 hou
 const age = (Date.now() - Date.parse(D.asof)) / 3600e3;
 if (age > 3) { $('stale').style.display = 'block';
   $('stale').textContent = `Not updated in ${Math.round(age)} hours, so conditions may have changed. Treat this as out of date until it updates.`; }
-outlook(); cme(); sats(); scorecard(); record(); strip(); replaySetup();
+outlook(); cme(); sats(); cal27(); scorecard(); record(); strip(); replaySetup();
 $('natrow').innerHTML = (D.kp != null ? `<div>Storm level<b>${Math.round(D.kp)} of 9</b></div>` : '') + (aurWords ? `<div>Aurora edge<b>${aurWords}</b></div>` : '') +
   `<div>Sites working<b>${okN} of ${live.length}</b></div>`;
 if (D.test) { $('test').hidden = false; $('test').textContent = D.test; }
