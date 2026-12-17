@@ -207,6 +207,14 @@ def write(R, h, kp_now=None):
             gps = data["gps"] = gpssats.status()       # None if NAVCEN and CelesTrak both fail: the page leaves it out
     except Exception as e:
         print("GPS satellite notices failed:", e)
+    try:   # 4-week storm calendar (outlook27.py, 2026-12-17; switch HELIO_CAL27 / ref/cal27.flag, default off)
+        import outlook27
+        if outlook27.on():
+            data["cal27"] = outlook27.page_data()
+    except ImportError:          # a code export without outlook27.py
+        pass
+    except Exception as e:
+        print("4-week calendar failed:", type(e).__name__, e)
     rp = False
     try:   # the 48 h replay (replay.py, 2026-12-14; switch HELIO_REPLAY / ref/replay.flag, default off)
         import replay

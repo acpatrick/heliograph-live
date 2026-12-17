@@ -69,10 +69,27 @@ def publish():
     for name in ("og.png", "badge.svg", "status.json", "lookup.json", "replay.json"):
         if (ROOT / "out" / name).exists():
             shutil.copyfile(ROOT / "out" / name, SITE / name)
+    try:                                              # per-state alert feeds (alert_feeds.py), only while its switch is on
+        import alert_feeds
+        if alert_feeds.on() and (ROOT / "out" / alert_feeds.NAME).exists():
+            (SITE / "feeds").mkdir(exist_ok=True)
+            for f in (ROOT / "out" / "feeds").glob("*.xml"):
+                shutil.copyfile(f, SITE / "feeds" / f.name)
+            (SITE / "data").mkdir(exist_ok=True)
+            shutil.copyfile(ROOT / "out" / alert_feeds.NAME, SITE / "data" / alert_feeds.NAME)
+    except ImportError:          # a code export without alert_feeds.py
+        pass
+    try:                                              # 4-week storm calendar (outlook27.py), kept between runs, switch on only
+        import outlook27
+        if outlook27.on() and (ROOT / "out" / outlook27.NAME).exists():
+            (SITE / "data").mkdir(exist_ok=True)
+            shutil.copyfile(ROOT / "out" / outlook27.NAME, SITE / "data" / outlook27.NAME)
+    except ImportError:          # a code export without outlook27.py
+        pass
     for f in (ROOT / "site_extra").glob("*"):         # files the site needs on every publish (Google Search Console check)
         shutil.copyfile(f, SITE / f.name)
     # sitemap for Google Search Console: the real pages only (not the forwarders, the check file or the preview)
-    pages = (["", "storms.html"] + sorted(f.name for f in SITE.glob("guide-*.html")) + sorted(f.name for f in SITE.glob("storm-*.html"))
+    pages = (["", "storms.html"] + (["alerts.html"] if (SITE / "alerts.html").exists() else []) + sorted(f.name for f in SITE.glob("guide-*.html")) + sorted(f.name for f in SITE.glob("storm-*.html"))
              + sorted(f.name for f in SITE.glob("replay-*.html")))
     (SITE / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                       + "".join(f"<url><loc>https://acpatrick.github.io/heliograph/{p}</loc></url>\n" for p in pages)

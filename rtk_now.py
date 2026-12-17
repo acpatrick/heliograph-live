@@ -466,6 +466,13 @@ if __name__ == "__main__":
                 print("alert:", m["to"], m["kind"])
     except Exception as e:
         print("alerts step failed:", e)
+    try:                       # per-state alert feeds (alert_feeds.py, 2026-12-17; switch HELIO_ALERTFEEDS, default off)
+        import alert_feeds
+        if alert_feeds.on() and my_spot.LAST is not None:
+            for e in alert_feeds.run(my_spot.LAST):
+                print("alert feed:", e["id"])
+    except Exception as e:
+        print("alert feeds failed:", type(e).__name__, e)
     try:                       # keep the hour for storm reports; write one after a Kp 7+ day
         import storm_auto
         k = kp_at(h)
