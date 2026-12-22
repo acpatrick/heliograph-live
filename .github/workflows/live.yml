@@ -50,22 +50,11 @@ jobs:
           NASA_API_KEY: ${{ secrets.NASA_API_KEY }}
           ES_OAUTH2__REFRESH_TOKEN: ${{ secrets.ES_REFRESH_TOKEN }}
           HELIO_ES: "1"
-          HELIO_RETRY: "1"
-          HELIO_RESCORE: "1"
           HELIO_KEEP_PREVIEW: "1"
           HELIO_TURB_MONTHS: "1"
-          HELIO_PROBE3: "1"
-          HELIO_SCORECARD: "1"
-          HELIO_HEARTBEAT: "1"
-          HELIO_NANU: "1"
           HELIO_STORMS_TEXT: "1"
-          HELIO_DAYFALL: "1"
-          HELIO_SHARE_WORDS: "1"
           HELIO_GRIDLOG: "1"
-          HELIO_LAG1: "1"
-          HELIO_FAULT1: "1"
-          HELIO_NAVWAIT: "1"
-          HELIO_SKYMAP: "1"
+          HELIO_AURORALOG: "1"
           HELIO_REPLAY: "1"
           HELIO_REPLAY_REC: "1"
           HELIO_FILLGUARD: "1"
@@ -76,6 +65,8 @@ jobs:
           HELIO_LOCATECTA: "1"
           HELIO_ALERTFEEDS: "1"
           HELIO_CAL27: "1"
+          HELIO_KPLAST: "1"
+          HELIO_KNOWNFAULT: "1"
           HELIO_NOPUSH: ${{ inputs.dry_run && '1' || '' }}
         run: python ci_run.py
       - name: Keep this run's results for checking

@@ -177,6 +177,14 @@ def chances(R, D=None):
         g = np.full(LA.shape, 255, "u1")
         g[inside] = np.clip(np.round(p * 100), 0, 100).astype("u1")
         out[f"p{lead}"] = g
+    try:   # chances by the visitor's base distance (basedist.py, 2026-12-22; HELIO_BASEDIST / ref/basedist.flag, default off)
+        import basedist
+        if basedist.on() and use_t:            # its model was trained with turbulence on every row
+            out["base"] = basedist.grids(F, LA.shape, inside)
+    except ImportError:                        # a code export without basedist.py
+        pass
+    except Exception as e:
+        print("base distance chances failed:", type(e).__name__, e)
     return out
 
 

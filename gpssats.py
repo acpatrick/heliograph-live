@@ -42,7 +42,7 @@ LINE = re.compile(r"^(\d{7})\s+(\d{2})(\d{2})(\d{2})Z\s+([A-Z]{3})\s+(\d{4})\s+(
 
 
 def on():
-    return os.environ.get("HELIO_NANU") == "1" or (ROOT / "ref" / "nanu.flag").exists()
+    return True          # always on since 2026-12-22 (was HELIO_NANU / ref/nanu.flag)
 
 
 def _jday(j, hhmm, near):

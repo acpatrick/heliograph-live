@@ -20,11 +20,30 @@ BIG_KP = 7.0
 
 
 def rescore_on():
-    """Mending switch (2026-12-04), default off: ref/use_rescore.flag or HELIO_RESCORE=1. When on, a re-run of an
-    hour never blanks a pair that was already scored (record below), and backfill.py re-scores pairs left blank
-    because their files posted after the hour's last run (~16% of pair-hours, mostly late-posting stations)."""
+    """Mending (2026-12-04): a re-run of an hour never blanks a pair that was already scored (record below), and
+    backfill.py re-scores pairs left blank because their files posted after the hour's last run (~16% of pair-hours,
+    mostly late-posting stations). Always on since 2026-12-22 (was HELIO_RESCORE / ref/use_rescore.flag)."""
+    return True
+
+
+def mend_kp():
+    """Give every recorded hour the Kp of the 3-hour block it falls in, for the days NOAA's list still covers (switch
+    rtk_now.kplast_on). Hours whose block isn't posted yet are left alone and filled by a later run."""
     import os
-    return (ROOT / "ref" / "use_rescore.flag").exists() or os.environ.get("HELIO_RESCORE") == "1"
+    import rtk_now
+    d = rtk_now.kp_feed()
+    if not d or not HIST.exists():
+        return 0
+    K = {x["time_tag"][:13]: float(x["Kp"]) for x in d}
+    H = pd.read_csv(HIST)
+    new = pd.Series([K.get(f"{a}T{int(b) // 3 * 3:02d}") for a, b in zip(H.day, H.hour)], index=H.index, dtype=float)
+    fix = new.notna() & ~((H.kp - new).abs() < 0.005)
+    if fix.any():
+        H["kp"] = H.kp.astype(float).where(~fix, new)
+        tmp = HIST.with_suffix(".tmp")
+        H.to_csv(tmp, index=False)
+        os.replace(tmp, HIST)
+    return int(fix.sum())
 
 
 def record(R, h, kp):
@@ -62,6 +81,12 @@ def record(R, h, kp):
 
 def run(R, h, kp):
     record(R, h, kp)
+    try:
+        import rtk_now
+        if rtk_now.kplast_on():
+            print("storm level mended in", mend_kp(), "rows")
+    except Exception as e:                    # never costs the hour its record
+        print("storm level mend failed:", type(e).__name__, e)
     H = pd.read_csv(HIST)
     y = (h - timedelta(days=1)).strftime("%Y-%m-%d")
     if h.hour < 1:                            # wait until the day is over and its last hour has posted

@@ -40,11 +40,17 @@ LAT_MIN, LAT_MAX, LON_MIN, LON_MAX = 2.5, 72.5, -175.0, -35.0
 
 
 def on():
-    return os.environ.get("HELIO_SKYMAP") == "1" or (ROOT / "ref" / "skymap.flag").exists()
+    return True          # always on since 2026-12-22 (was HELIO_SKYMAP / ref/skymap.flag)
 
 
 def gridlog_on():
     return os.environ.get("HELIO_GRIDLOG") == "1" or (ROOT / "ref" / "gridlog.flag").exists()
+
+
+def auroralog_on():
+    """Keep the aurora's edge with each hour's grids too (2026-12-22, for the Sky page's past hours: SWPC keeps no
+    archive). OFF-SWITCH, default off: HELIO_AURORALOG=1 (cloud) or ref/auroralog.flag (PC). Needs HELIO_GRIDLOG."""
+    return os.environ.get("HELIO_AURORALOG") == "1" or (ROOT / "ref" / "auroralog.flag").exists()
 
 
 def _get(url, timeout=30, raw=False):
@@ -178,10 +184,30 @@ def unpack_sky(s):
             "v": [None if x == 255 else x / 2 for x in v.tolist()]}
 
 
-def log_grid(c, h, sky=None):
+def pack_aurora(a):
+    """An aurora() edge in about 100 bytes for the grid log: 't|first longitude|packed', one whole-degree latitude per
+    degree of longitude going east, 255 = no edge there."""
+    e = dict(a["edge"])
+    lo = min(e)
+    v = [e.get(x) for x in range(lo, max(e) + 1)]
+    return f'{a["t"]}|{lo}|{_pack(np.array([255 if x is None else round(x) for x in v], "u1"))}'
+
+
+def unpack_aurora(s):
+    """pack_aurora's string back to an aurora() dict, or None."""
+    if not isinstance(s, str) or s.count("|") != 2:
+        return None
+    t, lo, p = s.split("|")
+    v = np.frombuffer(zlib.decompress(base64.b64decode(p)), "u1")
+    return {"t": t, "edge": [[int(lo) + i, None if x == 255 else int(x)] for i, x in enumerate(v)]}
+
+
+def log_grid(c, h, sky=None, aurora=None):
     """Keep this hour's chance grids (rtk_live.chances result c) in grid_history.csv under the pairs' data hour h.
     A later run in the same hour replaces it (later runs have more pairs scored). Returns the hours kept.
-    sky (replay.py's switch only, 2026-12-14): this run's sky() map, kept in a 'sky' column for the replay."""
+    sky (replay.py's switch only, 2026-12-14): this run's sky() map, kept in a 'sky' column for the replay.
+    aurora (auroralog_on only): this run's aurora() edge, in an 'aurora' column; if a later run in the hour couldn't
+    fetch it, the earlier one stays."""
     h = pd.Timestamp(h).tz_localize(None) if pd.Timestamp(h).tzinfo else pd.Timestamp(h)
     g = c["grid"]
     row = {"hour": h.strftime("%Y-%m-%d %H:00"), "made": pd.Timestamp(c["D"]).strftime("%Y-%m-%dT%H:%MZ"),
@@ -190,6 +216,16 @@ def log_grid(c, h, sky=None):
     if sky:
         row["sky"] = pack_sky(sky)
     old = pd.read_csv(GRIDS) if GRIDS.exists() else pd.DataFrame(columns=list(row))
+    if auroralog_on():
+        if aurora:
+            try:
+                row["aurora"] = pack_aurora(aurora)
+            except Exception as e:           # a strange feed costs the aurora, never the hour's grids
+                print("aurora log failed:", type(e).__name__, e)
+        if "aurora" not in row and "aurora" in old:
+            was = old.aurora[old.hour == row["hour"]].dropna()
+            if len(was):
+                row["aurora"] = was.iloc[-1]
     old = old[old.hour != row["hour"]]
     new = pd.concat([old, pd.DataFrame([row])], ignore_index=True)
     cut = (h - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d %H:00")

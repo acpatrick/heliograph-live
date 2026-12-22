@@ -73,23 +73,20 @@ def card(word, bad, n, kp, when):
 
 
 def share_words_on():
-    """Share image line says "N of M reporting test sites", like the page (2026-12-09). OFF-SWITCH, default off:
-    HELIO_SHARE_WORDS=1 (cloud) or ref/share_words.flag (PC)."""
-    import os
-    return os.environ.get("HELIO_SHARE_WORDS") == "1" or (ROOT / "ref" / "share_words.flag").exists()
+    """Share image line says "N of M reporting test sites", like the page (2026-12-09). Always on since
+    2026-12-22 (was HELIO_SHARE_WORDS / ref/share_words.flag)."""
+    return True
 
 
 def heartbeat_on():
-    import os
-    return os.environ.get("HELIO_HEARTBEAT") == "1" or (ROOT / "ref" / "heartbeat.flag").exists()
+    return True          # always on since 2026-12-22 (was HELIO_HEARTBEAT / ref/heartbeat.flag)
 
 
 def heartbeat(R, h, chance=None):
     """How the run that built the page went (2026-12-07), for smoke_test.py, /sites and anyone checking the map is
     alive: when it ran, how many test pairs it scored, which chance model it used (base = the turbulence step
     failed), and the share of blank pair-hours in the record over the 24 hours ending 4 hours before this data hour
-    (late files are mended by then; backfill.py keeps trying until 30 h). Switch HELIO_HEARTBEAT=1 or
-    ref/heartbeat.flag, default off: without it status.json is as before."""
+    (late files are mended by then; backfill.py keeps trying until 30 h). Always on."""
     from datetime import datetime, timezone
     import pandas as pd
     st = R.status.value_counts().to_dict()

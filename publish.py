@@ -47,6 +47,14 @@ def write_feed():
                                    + "</channel></rss>\n", encoding="utf-8")
 
 
+def _basedist_on():
+    try:                         # a code export without basedist.py: no
+        import basedist
+        return basedist.on()
+    except ImportError:
+        return False
+
+
 def publish():
     if not (SITE / ".git").exists():
         return "no site repo yet, skipped"
@@ -65,8 +73,8 @@ def publish():
     for f in (ROOT / "out").glob("*.html"):          # index.html is the site; rtk-now/my-spot forward to it
         shutil.copyfile(f, SITE / f.name)
     # preview card, embeddable badge, status for others (share.py); replay.json: the map's 48 h replay (replay.py,
-    # only written while its switch is on)
-    for name in ("og.png", "badge.svg", "status.json", "lookup.json", "replay.json"):
+    # only written while its switch is on); basedist.json: chances by base distance (basedist.py), same
+    for name in ("og.png", "badge.svg", "status.json", "lookup.json", "replay.json") + (("basedist.json",) if _basedist_on() else ()):
         if (ROOT / "out" / name).exists():
             shutil.copyfile(ROOT / "out" / name, SITE / name)
     try:                                              # per-state alert feeds (alert_feeds.py), only while its switch is on

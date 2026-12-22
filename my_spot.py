@@ -165,13 +165,12 @@ def write(R, h, kp_now=None):
     table; h: the scored hour (UTC); kp_now: (Kp, time) or None. The old page names forward to it."""
     z = zip_centers()
     pl = place_centers()
-    lag1 = os.environ.get("HELIO_LAG1") == "1" or (ROOT / "ref" / "use_lag1.flag").exists()   # = rtk_now.lag1_on()
     pairs = [{"name": f"{r.base.upper()}-{r.rover.upper()}", "lat": round(dot_lat(f"{r.base}-{r.rover}", r.lat), 3),
               "lon": round(r.lon, 3),
               "km": None if pd.isna(getattr(r, "km", None)) else round(float(r.km), 1),
               "status": r.status, "good": None if pd.isna(getattr(r, "good", None)) else round(float(r.good), 2),
-              # an hour older than the rest (late NOAA hour, rtk_now.lag1_on; EarthScope too): only with that switch
-              **({"lag": 1} if lag1 and getattr(r, "hour_lag", None) == 1 else {})}
+              # an hour older than the rest (late NOAA hour, rtk_now.lag1_on; EarthScope too)
+              **({"lag": 1} if getattr(r, "hour_lag", None) == 1 else {})}
              for r in R.itertuples()]
     t0 = h + timedelta(minutes=45)
     data = {"pairs": pairs, "asof": t0.strftime("%Y-%m-%dT%H:%MZ"), "kp": kp_now[0] if kp_now else None,
@@ -190,6 +189,13 @@ def write(R, h, kp_now=None):
                           "p2": base64.b64encode(c["p2"].tobytes()).decode(), "made": c["D"].strftime("%Y-%m-%dT%H:%MZ"),
                           "wind": c["wind"], "kp": c["kp"], "floor": c["floor"]}
         data["turb"] = turbulence(c)
+        if c.get("base"):   # only with basedist.py's switch on (default off): the "how far is your base?" box
+            try:
+                import basedist
+                (ROOT / "out").mkdir(exist_ok=True)
+                data["basedist"] = basedist.write(c, h, ROOT / "out")
+            except Exception as e:
+                print("base distance file failed:", type(e).__name__, e)
     except Exception as e:
         print("chance grid or turbulence failed:", e)
     try:   # public scorecard (scorecard.py, 2026-12-07; switch HELIO_SCORECARD / ref/scorecard.flag, default off)
@@ -225,7 +231,7 @@ def write(R, h, kp_now=None):
         import skymap   # ref/gridlog.flag, both default off): sky, aurora edge, 48 h strip; hourly chance grids kept
         extra = skymap.page_data(R, h) if skymap.on() else {}
         if skymap.gridlog_on() and c is not None:   # with the replay on, the grid log keeps this run's sky map too
-            print("grid log:", skymap.log_grid(c, h, extra.get("sky") if rp else None), "hours kept")
+            print("grid log:", skymap.log_grid(c, h, extra.get("sky") if rp else None, extra.get("aurora")), "hours kept")
         data.update(extra)
     except Exception as e:
         print("sky map data failed:", e)
@@ -255,6 +261,10 @@ def write(R, h, kp_now=None):
         prev.mkdir(exist_ok=True)
         page = fill(nxt.read_text(encoding="utf-8")).replace(
             "<head>", '<head><meta name="robots" content="noindex"><base href="../">', 1)
+        if "basedist" in data:   # the preview carries its own copy: the live site has none until the switch is on there
+            import shutil
+            shutil.copyfile(out / "basedist.json", prev / "basedist.json")
+            page = page.replace('"url":"basedist.json', '"url":"preview/basedist.json', 1)
         (prev / "index.html").write_text(page, encoding="utf-8")
     elif prev.exists():
         import shutil
@@ -273,4 +283,4 @@ if __name__ == "__main__":
     import rtk_now
     R = pd.read_csv(ROOT / "rtk_now.csv")
     h = datetime.strptime(R.hour_utc.iloc[0], "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
-    print("wrote", write(R, h, rtk_now.kp_at(h)))
+    print("wrote", write(R, h, rtk_now.kp_shown(h)))

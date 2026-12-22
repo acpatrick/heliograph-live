@@ -31,8 +31,9 @@ In the order a run uses them:
 | `storm_index.py` | The "Past storms" page listing every report. |
 | `share.py` | The link preview image, the status badge and `status.json`. |
 | `scorecard.py` | The public scorecard: logs the chance the page showed at each test site, then scores it against what happened there 2 and 4 hours later. |
-| `skymap.py` | Data for the new map design (off until switched on): NOAA's map of the upper atmosphere, NOAA's aurora edge, the last 48 hours of the test sites, and an hourly archive of the chance grids for replays. |
-| `replay.py` | The map's "last 48 hours" replay (off until switched on): one frame per hour with that hour's chance map, upper-atmosphere map and test-site states, loaded only when someone opens it. |
+| `skymap.py` | Data for the map: NOAA's map of the upper atmosphere, NOAA's aurora edge, the last 48 hours of the test sites, and an hourly archive of the chance grids for replays. |
+| `replay.py` | The map's "last 48 hours" replay: one frame per hour with that hour's chance map, upper-atmosphere map and test-site states, loaded only when someone opens it. |
+| `basedist.py` | The "how far is your base?" box (off until switched on): the chances for bases 3 to 25 miles away, from a second model that also learned from 625 more station pairs. |
 | `guides.py` | The guide pages (plain answers to common questions, each ending in the live check). |
 | `backfill.py` | Mends the record: fills hours a skipped run missed, and pairs left blank because a station posted its file late, scoring them later exactly as they would have been live. |
 | `batch.py` | The turbulence math (reading station files, ROTI per satellite), used by `turb_live.py`. It began as the overnight batch that made the training data. |

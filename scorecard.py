@@ -27,7 +27,7 @@ DAYS = 30                                               # days in the chart
 
 
 def on():
-    return os.environ.get("HELIO_SCORECARD") == "1" or (ROOT / "ref" / "scorecard.flag").exists()
+    return True          # always on since 2026-12-22 (was HELIO_SCORECARD / ref/scorecard.flag)
 
 
 def at_pairs(c, R):

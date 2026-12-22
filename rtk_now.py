@@ -79,8 +79,8 @@ def lag1_on():
     the newest hour is scored on the hour before for the map (hour_lag=1, like the EarthScope pairs; the page says
     the dot is an hour older), and that row is left out of the hourly record so the record never files an older
     hour under the newer one (backfill.py mends the hour once NOAA posts it).
-    OFF-SWITCH, default off: HELIO_LAG1=1 (cloud) or ref/use_lag1.flag (PC)."""
-    return os.environ.get("HELIO_LAG1") == "1" or (ROOT / "ref" / "use_lag1.flag").exists()
+    Always on since 2026-12-22 (was HELIO_LAG1 / ref/use_lag1.flag)."""
+    return True
 
 
 def navwait_on():
@@ -88,8 +88,8 @@ def navwait_on():
     NOAA posts a new day's brdc file some time after 00 UTC (12-11 by 01:15, 12-12 still missing at 01:20), so the
     first run on the 00 UTC hour died on a 404 and the cloud job failed. When on, a 404 for that file ends the run
     cleanly with nothing published: the site keeps the last hour and a later run scores it once NOAA posts the file.
-    OFF-SWITCH, default off: HELIO_NAVWAIT=1 (cloud) or ref/use_navwait.flag (PC)."""
-    return os.environ.get("HELIO_NAVWAIT") == "1" or (ROOT / "ref" / "use_navwait.flag").exists()
+    Always on since 2026-12-22 (was HELIO_NAVWAIT / ref/use_navwait.flag)."""
+    return True
 
 
 def fault1_on():
@@ -97,12 +97,30 @@ def fault1_on():
     all ok. On days NOAA leaves many pairs blank that test can't run, so a lone station fault stays red with no
     explanation (12-10 12 UTC: CORB-LOYO near Richmond, 0% fixed at Kp 1, only DED2-DEMI scored nearby). When on,
     one ok neighbor is enough, but only while the storm level is below 4 (an isolated red dot in a storm is often
-    just the first to go). OFF-SWITCH, default off: HELIO_FAULT1=1 (cloud) or ref/use_fault1.flag (PC)."""
-    return os.environ.get("HELIO_FAULT1") == "1" or (ROOT / "ref" / "use_fault1.flag").exists()
+    just the first to go). Always on since 2026-12-22 (was HELIO_FAULT1 / ref/use_fault1.flag)."""
+    return True
+
+
+# Stations with a fault we have traced (2026-12-22). ok07 (Oklahoma, EarthScope) loses 1-2 satellites for ~45 s out of
+# every 90 s, always at the same seconds, growing since 2023; its partner ok06 is clean. Each loss breaks the fix for a
+# reading or two, so the pair sits at 70-90% fixed in calm weather and misses the 80% line about 1 live hour in 4. Skipping those readings, 30 s data and leaving satellites out all failed to help, and no
+# screened pair within 200 km is steadier.
+KNOWN_FAULT = {"ok06-ok07"}
+
+
+def knownfault_on():
+    """A partial miss (50-80% fixed) at a pair in KNOWN_FAULT is labelled 'station?' while the storm level is known and
+    below 4. A full failure, or any miss in a storm, is left as it is.
+    OFF-SWITCH, default off: HELIO_KNOWNFAULT=1 (cloud) or ref/knownfault.flag (PC)."""
+    return os.environ.get("HELIO_KNOWNFAULT") == "1" or (ROOT / "ref" / "knownfault.flag").exists()
 
 
 def station_faults(R, kp=None):
     """Mark failing pairs that are more likely a station problem than the sky as 'station?' (in place)."""
+    if knownfault_on() and kp is not None and kp < 4:
+        name = R["pair"] if "pair" in R else R.base + "-" + R.rover      # the replay (replay.py) has pair names only
+        known = name.isin(KNOWN_FAULT)
+        R.loc[(R.status == "degraded") & known, "status"] = "station?"
     # a pair failing while every other pair within 400 km is ok is more likely a station problem than the sky
     # Only when the country is calm: in big storms an isolated red dot is often just the first to go
     # (history: neighbors start failing within 2 hrs 18% of the time when quiet, 52% in G3+ storms).
@@ -119,10 +137,10 @@ def station_faults(R, kp=None):
 
 
 def get(url, timeout=60):
-    """Download url. With the retry switch on (HELIO_RETRY=1 or ref/use_retry.flag; 2026-12-03, after a cloud run
-    died on one 'connection reset by peer' from NOAA's bucket), a dropped connection or timeout is tried up to 3
+    """Download url. Since a cloud run died on one
+    'connection reset by peer' from NOAA's bucket (2026-12-03; always on since 2026-12-22, was HELIO_RETRY), a dropped connection or timeout is tried up to 3
     times; a real HTTP answer such as 404 (file not posted yet) is never retried."""
-    tries = 3 if (os.environ.get("HELIO_RETRY") == "1" or (ROOT / "ref" / "use_retry.flag").exists()) else 1
+    tries = 3
     for i in range(tries):
         try:
             return urllib.request.urlopen(url, timeout=timeout).read()
@@ -140,7 +158,7 @@ def hour_name(st, h, ext="d"):
 
 
 # Newest posted hour from three stations, 2 of 3 enough (2026-12-04): with mnrt alone, one station's outage held the
-# whole map an hour or more behind. OFF-SWITCH, default off: HELIO_PROBE3=1 (cloud) or ref/use_probe3.flag (PC).
+# whole map an hour or more behind. Always on since 2026-12-22 (was HELIO_PROBE3 / ref/use_probe3.flag).
 PROBES = ("mnrt", "txor", "nvca")      # Midwest, Gulf coast, Southwest
 
 
@@ -153,8 +171,7 @@ def _posted(st, h):
 
 
 def latest_hour(probe="mnrt"):
-    three = os.environ.get("HELIO_PROBE3") == "1" or (ROOT / "ref" / "use_probe3.flag").exists()
-    probes, need = (PROBES, 2) if three and probe == "mnrt" else ((probe,), 1)
+    probes, need = (PROBES, 2) if probe == "mnrt" else ((probe,), 1)
     now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
     for back in range(1, 6):
         h = now - timedelta(hours=back)
@@ -247,10 +264,9 @@ def es_pairs():
 # never posts a station's 23:00 hourly file (12-08: 6 of 9 checked), and the old fallback then asked for both days'
 # daily files, but today's daily file can't exist yet, so those pairs stayed blank for good (10-16 a day at 00-01 UTC).
 # With the switch on, each day is taken on its own: its hourly files if all are posted, else that day's daily file
-# (headers match: same observation types, 30 s). OFF-SWITCH, default off: HELIO_DAYFALL=1 (cloud) or
-# ref/use_dayfall.flag (PC).
+# (headers match: same observation types, 30 s). Always on since 2026-12-22 (was HELIO_DAYFALL / ref/use_dayfall.flag).
 def dayfall_on():
-    return os.environ.get("HELIO_DAYFALL") == "1" or (ROOT / "ref" / "use_dayfall.flag").exists()
+    return True
 
 
 def _blobs_by_day(st, hours):
@@ -401,16 +417,45 @@ REFIX = [
 REFIX_PAR = REFIX
 
 
-def kp_at(h):
-    """3-hour planetary Kp covering hour h, from NOAA SWPC's last-7-days feed (None if older or feed down)."""
-    import json
+def kplast_on():
+    """Storm level fixes (2026-12-22). NOAA posts each 3-hour Kp after its block ends, so for the newest hour it is often
+    not out yet. Two things went wrong. The page then had no storm level (about a third of runs), and read that as a
+    quiet sky: in a storm the headline could fall back to 'Working normally'. And the first hour of each block took the
+    block before's Kp, in the hourly record too (49 of 61 such hours checked against NOAA). When on: kp_at gives only
+    the block that holds the hour, kp_shown (page, badge, status.json) falls back to the last finished block, and
+    storm_auto fills the record from NOAA's list once a block is posted.
+    OFF-SWITCH, default off: HELIO_KPLAST=1 (cloud) or ref/kplast.flag (PC)."""
+    return os.environ.get("HELIO_KPLAST") == "1" or (ROOT / "ref" / "kplast.flag").exists()
+
+
+def kp_feed():
+    """NOAA SWPC's last 7 days of 3-hour Kp, oldest first (None if the feed is down)."""
     try:
-        d = json.loads(get("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json", 30))
+        return json.loads(get("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json", 30))
     except Exception:
+        return None
+
+
+def kp_shown(h):
+    """Kp to show for hour h: its own block, else the last finished one if that began within 9 hours (one late post
+    is fine, a feed that stopped is not). Same as kp_at while the switch is off."""
+    if not kplast_on():
+        return kp_at(h)
+    return kp_at(h, 9)
+
+
+def kp_at(h, back=None):
+    """3-hour planetary Kp covering hour h, from NOAA SWPC's last-7-days feed (None if older or feed down).
+    back: accept a block that began up to this many hours before h."""
+    d = kp_feed()
+    if not d:
         return None
     t = h.replace(tzinfo=None).isoformat()
     m = [x for x in d if x["time_tag"] <= t]
-    if not m or (h.replace(tzinfo=None) - datetime.fromisoformat(m[-1]["time_tag"])).total_seconds() > 3 * 3600:
+    if not m:
+        return None
+    age = (h.replace(tzinfo=None) - datetime.fromisoformat(m[-1]["time_tag"])).total_seconds() / 3600
+    if (age > back) if back is not None else (age >= 3 if kplast_on() else age > 3):
         return None
     return float(m[-1]["Kp"]), m[-1]["time_tag"]
 
@@ -444,7 +489,7 @@ if __name__ == "__main__":
     R["hour_utc"] = h.strftime("%Y-%m-%d %H:00")
     kpn = None
     if fault1_on():
-        k = kp_at(h)
+        k = kp_at(h, 3)          # up to the block before, as always here
         kpn = k[0] if k else None
     station_faults(R, kpn)
     R.to_csv(ROOT / "rtk_now.csv", index=False)
@@ -453,7 +498,7 @@ if __name__ == "__main__":
 
     try:                       # the site: one page with the live map, your-spot verdict and outlook (my_spot.py)
         import my_spot
-        print("wrote", my_spot.write(R, h, kp_at(h)))
+        print("wrote", my_spot.write(R, h, kp_shown(h)))
     except Exception as e:
         print("site page failed:", e)
     try:                       # alerts for subscribed spots (written to out/alerts/outbox.jsonl; nothing is sent yet)
