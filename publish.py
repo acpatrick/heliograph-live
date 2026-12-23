@@ -130,7 +130,10 @@ def publish():
     # the design being worked on, if any (see my_spot.write). The cloud never has site_page_next.html, so before
     # 2026-12-04 every cloud run deleted the preview within 15 min. Switch HELIO_KEEP_PREVIEW=1 (default off): the
     # cloud leaves preview/ as the PC published it (preview_design.py), and only the PC adds or removes it.
-    if not (os.environ.get("HELIO_SITE") and os.environ.get("HELIO_KEEP_PREVIEW") == "1"):
+    # ref/keep_preview.flag (PC, default off): the same for the PC's backup runs. On 2026-12-22 one of them put the
+    # page made from site_page_next.html over the redesign that "preview_design.py ground" had just published.
+    if not ((os.environ.get("HELIO_SITE") and os.environ.get("HELIO_KEEP_PREVIEW") == "1")
+            or (ROOT / "ref" / "keep_preview.flag").exists()):
         _copy_preview()
     add_icon()
     (SITE / ".nojekyll").touch()
