@@ -57,6 +57,7 @@ jobs:
           HELIO_AURORALOG: "1"
           HELIO_REPLAY: "1"
           HELIO_REPLAY_REC: "1"
+          HELIO_BASEDIST: "1"
           HELIO_FILLGUARD: "1"
           HELIO_DOTLAT: "1"
           HELIO_ICON: "1"
