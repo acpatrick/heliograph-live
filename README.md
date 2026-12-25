@@ -34,6 +34,7 @@ In the order a run uses them:
 | `skymap.py` | Data for the map: NOAA's map of the upper atmosphere, NOAA's aurora edge, the last 48 hours of the test sites, and an hourly archive of the chance grids for replays. |
 | `replay.py` | The map's "last 48 hours" replay: one frame per hour with that hour's chance map, upper-atmosphere map and test-site states, loaded only when someone opens it. |
 | `basedist.py` | The "how far is your base?" box (off until switched on): the chances for bases 3 to 25 miles away, from a second model that also learned from 625 more station pairs. |
+| `skylive.py` | The full-screen sky page (`site_sky.html`): the last 48 hours of the upper atmosphere, the aurora edge and station readings. |
 | `guides.py` | The guide pages (plain answers to common questions, each ending in the live check). |
 | `backfill.py` | Mends the record: fills hours a skipped run missed, and pairs left blank because a station posted its file late, scoring them later exactly as they would have been live. |
 | `batch.py` | The turbulence math (reading station files, ROTI per satellite), used by `turb_live.py`. It began as the overnight batch that made the training data. |

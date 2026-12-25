@@ -1,0 +1,153 @@
+<!doctype html><html lang=en><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><meta name=color-scheme content=dark>
+<!-- Filled in by skylive.py on every run (site_sky.html is the template) -->
+<title>The sky GPS signals cross, right now | Heliograph</title>
+<meta name=description content="See the layer of charged air that GPS signals cross, over the US for the last 48 hours: how thick it is, where it's rough and how far south the aurora reaches. Replay the May 2024 solar storm.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Heliograph"><meta property="og:title" content="The sky GPS signals cross, right now">
+<meta property="og:description" content="The last 48 hours of the upper atmosphere over the US, and the May 2024 solar storm, hour by hour.">
+<meta property="og:url" content="https://acpatrick.github.io/heliograph/sky.html"><meta property="og:image" content="https://acpatrick.github.io/heliograph/og.png"><meta name="twitter:card" content="summary_large_image">
+<link rel=canonical href="https://acpatrick.github.io/heliograph/sky.html">
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js" integrity="sha384-Ukv1p/xTma6P4/2bY5KzWBw+ydSpXmhCMtyciIQVDJ1RmOxtCYNMF1uXT9T63H67" crossorigin="" defer></script>
+<style>{{FONTS}}
+:root{--night:#03060e;--on:#fff;--soft:#b9c7da;--line:#26324a}
+*{box-sizing:border-box} body{margin:0;background:var(--night);color:var(--on);font:17px/1.5 "Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif}
+button,input{font:inherit;color:inherit} button{cursor:pointer} a{color:inherit;text-underline-offset:3px} :focus-visible{outline:3px solid #fff;outline-offset:3px}
+#stage{position:relative;height:100vh;min-height:600px;display:flex;flex-direction:column;overflow:hidden}
+#view{position:absolute;inset:0 0 150px} #view canvas{position:absolute;inset:0;width:100%;height:100%}
+header{position:relative;display:flex;align-items:center;gap:22px;padding:26px 40px 0;font-size:16px} header b{font-size:19px} header a{text-decoration:none} header a:hover{text-decoration:underline} header b+a{margin-left:auto}
+#txt{position:relative;padding:36px 40px 0;max-width:500px;pointer-events:none} #when{font-size:18px;margin:0} h1{font-size:clamp(38px,3.7vw,56px);line-height:1.02;letter-spacing:-.03em;margin:8px 0 16px;text-wrap:balance} #sub{font-size:18px;line-height:1.45;margin:0;max-width:23em;color:#dbe5f2}
+#tip{position:absolute;pointer-events:none;background:#fff;color:#14202b;padding:6px 11px;border-radius:4px;font-size:15px;display:none;white-space:nowrap;z-index:3}
+#key{position:absolute;left:40px;bottom:170px;font-size:15px;width:215px} #key div{display:flex;justify-content:space-between} #ramp{height:12px;margin:0 0 4px;gap:0} #ramp i{flex:1} #key p{margin:6px 0 0;display:flex;align-items:center;gap:9px} #key p i{flex:none;width:22px;height:3px;background:#7dffc4} #key p i.r{width:9px;height:9px;margin:0 6px 0 7px;border-radius:50%;background:#ff8fd0}
+#time{position:absolute;left:0;right:0;bottom:0;height:150px;border-top:1px solid var(--line);background:var(--night);padding:14px 40px 10px}
+#cap{display:flex;align-items:baseline;gap:16px;height:30px} #cap span{color:var(--soft);font-size:16px;flex:1} .btn{background:#fff;color:#0a1322;border:0;border-radius:4px;padding:5px 16px;font-weight:700;font-size:16px;min-width:80px} .lnk{background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;font-weight:700;font-size:16px}
+#band{position:relative;height:66px;margin-top:8px} #band svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible} #pick{position:absolute;top:-4px;bottom:0;width:2px;background:#fff;pointer-events:none} #pick:after{content:"";position:absolute;left:-7px;top:-5px;width:16px;height:16px;border-radius:50%;background:#fff}
+#range{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y} #range:focus-visible~#pick:after{outline:3px solid #ffb81c;outline-offset:2px}
+#ticks{position:relative;height:20px;font-size:15px;color:var(--soft)} #ticks span{position:absolute;padding-left:5px;border-left:1px solid #5b6b86;white-space:nowrap}
+main{max-width:1180px;margin:0 auto;padding:64px 40px 80px;display:grid;grid-template-columns:repeat(3,1fr);gap:48px} h2{font-size:24px;line-height:1.2;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance} main p{margin:0;color:#d3deec} footer{max-width:1180px;margin:0 auto;padding:0 40px 40px;font-size:15px;color:var(--soft)}
+@media(max-width:860px){header{padding:16px 20px 0;gap:14px;font-size:15.5px} #txt{padding:20px 20px 0} h1{font-size:36px;margin:4px 0 10px} #sub{font-size:16.5px} #when{font-size:16px} #time{padding:12px 20px 8px} #cap span{font-size:15px;line-height:1.2} #view{bottom:248px} #time{height:248px} #key{left:20px;right:20px;width:auto;bottom:8px;font-size:14px;z-index:1} #ramp{height:8px} #key p{display:inline-flex;margin:2px 14px 0 0;gap:6px} #key p i{width:16px} #key p i.r{margin:0} #cap .lnk{white-space:nowrap} #stage{height:max(100svh,800px)} main{display:block;padding:40px 20px} main section{margin-bottom:34px} footer{padding:0 20px 40px}}
+@media(max-width:385px){header{font-size:14px;gap:11px;white-space:nowrap} header b{font-size:17px} h1{font-size:32px} #sub{font-size:15.5px} #cap{gap:10px} #cap span{font-size:14px} .btn{min-width:70px;padding:5px 12px} #cap .lnk{font-size:15px}}
+</style></head><body>
+<div id=stage><div id=view><canvas id=g></canvas><canvas id=o></canvas></div>
+<header><b>Heliograph</b><a href="./">Is it the sky?</a><a href="./#storm">May 2024 storm</a></header>
+<div id=txt><p id=when></p><h1 id=h></h1><p id=sub></p></div>
+<div id=key><div id=ramp></div><div><span>thin sky</span><span>thick sky</span></div><p id=ka><i></i><span></span></p><p id=kr><i class=r></i><span>rough air over a station</span></p></div><div id=tip></div>
+<section id=time aria-label="Timeline"><div id=cap><button class=btn id=play>Play</button><span id=capt></span><button class=lnk id=swap></button></div><div id=band><svg id=area preserveAspectRatio=none viewBox="0 0 1000 66"></svg><input type=range id=range min=0 step=1 aria-label="Hour shown"><div id=pick></div></div><div id=ticks></div></section></div>
+<main><section><h2>What you’re looking at</h2><p>A layer of charged air, from about 50 miles up to several hundred. Every GPS signal crosses it on the way down, and the thicker it is, the more it slows the signal. Sunlight builds it up by day. At night it thins out.</p></section>
+<section><h2>Why it’s usually harmless</h2><p>Your base station looks up through nearly the same sky as your rover, so RTK cancels almost all of it. A thick sky on its own isn’t trouble.</p></section>
+<section><h2>What does break RTK</h2><p>A storm tears the layer up, so your base and your rover no longer see the same thing. That roughness is what we watch for. <a href="./#storm">See what it did to RTK in May 2024</a>.</p></section></main>
+<footer id=foot></footer>
+<script type=application/json id=data>{{SKYDATA}}</script>
+<script>// The sky as stepped contours of electron content, drawn by the graphics chip from the raw 28x28 grids (no image files).
+// mode 0: a flat crop behind the headline, dark enough for white text. mode 1: the same data on the Earth, from orbit.
+function Sky(cv,GEO){
+  const gl=cv.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true});if(!gl)return null;
+  const VS=`#version 300 es
+  void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
+  const FS=`#version 300 es
+  precision highp float;precision highp sampler2D;out vec4 O;
+  uniform sampler2D A,B;uniform float mixv,F,px;uniform vec2 C,size;uniform int mode;uniform vec3 cam,f,r,u;uniform vec3 pal[8];uniform int np;
+  const float D=57.29577951;
+  vec4 w(float t){float a=1.-t;return vec4(a*a*a,3.*t*t*t-6.*t*t+4.,3.*a*a*a-6.*a*a+4.,t*t*t)/6.;}
+  float tec(vec2 g){g=clamp(g,vec2(0),vec2(27));ivec2 i=ivec2(floor(g));vec2 t=g-vec2(i);vec4 X=w(t.x),Y=w(t.y);vec2 s=vec2(0);
+    for(int y=0;y<4;y++)for(int x=0;x<4;x++){ivec2 q=clamp(i+ivec2(x-1,y-1),ivec2(0),ivec2(27));s+=X[x]*Y[y]*vec2(texelFetch(A,q,0).r,texelFetch(B,q,0).r);}return mix(s.x,s.y,mixv);}
+  vec3 P(float x){x=clamp(x,0.,1.)*float(np-1);int i=int(min(floor(x),float(np-2)));return mix(pal[i],pal[i+1],x-float(i));}
+  // terraces: one flat color per step, with light spilling from the brighter side of each edge
+  vec3 terr(float v,float k,float n,float glow){float s=sqrt(max(v,0.))*k,i=floor(s),q=s-i,e=max(fwidth(s),1e-4);
+    vec3 a=P((i-1.)/n),b=P(i/n);float up=smoothstep(0.,1.5*e,q);vec3 c=mix(a,b,e>.7?1.:up);
+    return c+(P((i+2.)/n)-b)*glow*exp(-q*4.5)*up;}
+  void main(){vec2 p=gl_FragCoord.xy;p.y=size.y-p.y;
+    if(mode==0){vec2 g=C+(p-size*.5)*vec2(1.,-1.)*F;O=vec4(terr(tec(g),2.2,14.,.95),1);return;}
+    vec3 d=normalize(f*F+r*(p.x-C.x)-u*(p.y-C.y));float b=dot(cam,d),h=b*b-dot(cam,cam)+1.;float near=length(cam-b*d);
+    vec3 space=vec3(.012,.022,.055);
+    vec3 air=vec3(.16,.42,.86);float lim=near-1.;
+    vec3 col=space+air*(.75*exp(-max(lim,0.)*46.)+.22*exp(-max(lim,0.)*11.));
+    if(h>0.&&b<0.){float T=-b-sqrt(h);vec3 q=cam+d*T;float la=asin(clamp(q.z,-1.,1.))*D,lo=atan(q.y,q.x)*D;
+      vec2 g=vec2((lo+172.5)/5.,(la-3.75)/2.5);float v=tec(g);
+      vec3 c=terr(v,1.9,20.,.6);
+      float in_=smoothstep(-.6,2.2,g.x)*smoothstep(27.6,24.6,g.x)*smoothstep(-.6,1.4,g.y);   // the grid stops: fade out, don't guess
+      c=mix(vec3(.018,.035,.085),c,in_);float fr=1.-max(dot(q,-d),0.);c+=air*.5*pow(fr,5.);
+      col=mix(col,c,smoothstep(0.,.004,h));}
+    O=vec4(col,1);}`;
+  const sh=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));return x};
+  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);gl.bindVertexArray(gl.createVertexArray());
+  const U=n=>gl.getUniformLocation(pr,n),tx=new Map();gl.uniform1i(U('A'),0);gl.uniform1i(U('B'),1);
+  const tex=a=>{if(tx.has(a))return tx.get(a);const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,28,28,0,gl.RED,gl.FLOAT,a);
+    for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.NEAREST);for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);tx.set(a,t);return t};
+  const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+  return{draw(a,b,m,o){const dpr=Math.min(o.maxdpr||1.5,devicePixelRatio||1),W=Math.round(cv.clientWidth*dpr),H=Math.round(cv.clientHeight*dpr);if(!W||!H)return;
+    if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}gl.viewport(0,0,W,H);const ta=tex(a),tb=tex(b);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,ta);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tb);
+    gl.uniform1f(U('mixv'),m);gl.uniform2f(U('size'),W,H);gl.uniform1i(U('mode'),o.globe?1:0);gl.uniform1i(U('np'),o.pal.length);gl.uniform3fv(U('pal[0]'),o.pal.flatMap(rgb));
+    if(o.globe){const g=o.globe;gl.uniform1f(U('F'),g.F*dpr);gl.uniform2f(U('C'),g.cx*dpr,g.cy*dpr);for(const k of['cam','f','r','u'])gl.uniform3fv(U(k),g[k])}
+    else{gl.uniform1f(U('F'),o.scale/dpr);gl.uniform2f(U('C'),(o.lon-GEO.lon0)/GEO.dlon,(o.lat-GEO.lat0)/GEO.dlat)}
+    gl.drawArrays(gl.TRIANGLES,0,3)}}
+}
+async function skyGrid(s){const u=Uint8Array.from(atob(s),c=>c.charCodeAt(0)),b=await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();return Float32Array.from(new Uint16Array(b),v=>v/10)}
+const $=i=>document.getElementById(i),J=i=>JSON.parse($(i).textContent),W=J('data'),GEO=W.geo,R=Math.PI/180;
+const PAL=['#040a1a','#08204a','#0c3f86','#1768bd','#2f97e0','#5dbdec','#97dcf3','#d3f3f8'];
+const L48=id=>!['02','15','72','78','60','66','69'].includes(id);
+let nation=[],mesh=[],other=[];
+const NEAR=['124','484','304','192','320','340','222','558','188','591','084','170','862','332','214','044','388'];
+function borders(US,WD){nation=topojson.merge(US,US.objects.states.geometries.filter(g=>L48(g.id))).coordinates.flat();mesh=topojson.mesh(US,US.objects.states,(a,b)=>a!==b&&L48(a.id)&&L48(b.id)).coordinates;
+  other=topojson.feature(WD,WD.objects.countries).features.filter(f=>NEAR.includes(f.id)).flatMap(f=>f.geometry.type==='Polygon'?f.geometry.coordinates:f.geometry.coordinates.flat())}
+const get=u=>fetch(u).then(r=>{if(!r.ok)throw r.status;return r.json()}),load=a=>Promise.all(a.map(async s=>({...s,t:+new Date(s.t),g:await skyGrid(s.v)})));
+const X3=(la,lo,h=1)=>[h*Math.cos(la*R)*Math.cos(lo*R),h*Math.cos(la*R)*Math.sin(lo*R),h*Math.sin(la*R)],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{const n=Math.hypot(...a);return a.map(x=>x/n)};
+let G=null;
+function camera(){const w=$('view').clientWidth,h=$('view').clientHeight,ph=w<861,cam=X3(30,-97,2),f=norm(X3(43,-97).map((x,i)=>x-cam[i])),r=norm(cross(f,[0,0,1])),u=cross(r,f);
+  G={cam,f,r,u,F:ph?w*1.24:Math.min(w*.72,h*1.36),cx:ph?w*.5:w*.65,cy:ph?h*.68:h*.52}}
+const proj=(p)=>{const v=p.map((x,i)=>x-G.cam[i]),z=dot(v,G.f);return[G.cx+G.F*dot(v,G.r)/z,G.cy-G.F*dot(v,G.u)/z]},seen=p=>dot(p,G.cam)>1.001;
+function hit(x,y){const d=norm(G.f.map((q,i)=>q*G.F+G.r[i]*(x-G.cx)-G.u[i]*(y-G.cy))),b=dot(G.cam,d),h=b*b-dot(G.cam,G.cam)+1;if(h<0||b>0)return null;const t=-b-Math.sqrt(h),q=G.cam.map((c,i)=>c+d[i]*t);return[Math.asin(q[2])/R,Math.atan2(q[1],q[0])/R]}
+const tecAt=(v,la,lo)=>{const y=(la-GEO.lat0)/2.5,x=(lo-GEO.lon0)/5;if(y<0||x<0||y>27||x>27)return null;const r=Math.min(26,y|0),c=Math.min(26,x|0),a=y-r,b=x-c,q=(i,j)=>v[i*28+j];return(q(r,c)*(1-b)+q(r,c+1)*b)*(1-a)+(q(r+1,c)*(1-b)+q(r+1,c+1)*b)*a};
+const CITY=[['Seattle',47.6,-122.3],['Los Angeles',34.1,-118.2],['Phoenix',33.4,-112.1],['Denver',39.7,-105],['Billings',45.8,-108.5],['Dallas',32.8,-96.8],['Minneapolis',45,-93.3],['Chicago',41.9,-87.6],['Atlanta',33.7,-84.4],['Miami',25.8,-80.2],['New York',40.7,-74],['Boston',42.4,-71.1]];
+let SC={},scene='live',T=0,sky=null,timer=0;
+const mean=v=>{let s=0,n=0;for(let la=27;la<=48;la+=3)for(let lo=-122;lo<=-72;lo+=5){s+=tecAt(v,la,lo);n++}return s/n};
+const clock=t=>new Date(t).toLocaleString([],Date.now()-t<5*864e5?{weekday:'long',hour:'numeric'}:{weekday:'long',month:'long',day:'numeric',hour:'numeric'});
+function lines(){const c=$('o'),dpr=Math.min(2,devicePixelRatio||1),w=c.clientWidth,h=c.clientHeight;c.width=w*dpr;c.height=h*dpr;const x=c.getContext('2d');x.scale(dpr,dpr);x.lineJoin='round';
+  const ring=(Ls,col,lw)=>{x.strokeStyle=col;x.lineWidth=lw;x.beginPath();for(const l of Ls){let on=0;for(const[lo,la]of l){const p=X3(la,lo);if(!seen(p)){on=0;continue}const q=proj(p);on?x.lineTo(...q):x.moveTo(...q);on=1}}x.stroke()};
+  ring(other,'rgba(255,255,255,.28)',1);ring(mesh,'rgba(255,255,255,.2)',.8);ring(nation,'rgba(255,255,255,.8)',1.3);
+  const H=SC[scene],i=Math.round(T),s=H[i],e=s.edge;
+  // the aurora's southern edge, standing on the ground where it is
+  if(e){const p=e.filter(q=>q[0]>=-165&&q[0]<=-45),k=5,sm=p.map((q,j)=>{if(q[1]==null)return[q[0],null];const n=p.slice(Math.max(0,j-k),j+k+1).filter(z=>z[1]!=null);return[q[0],n.reduce((a,z)=>a+z[1],0)/n.length]});
+    x.globalCompositeOperation='lighter';for(let j=0;j<sm.length-1;j++){const[a,la]=sm[j],[b,lb]=sm[j+1];if(la==null||lb==null)continue;const n=Math.ceil((b-a)*3);
+      for(let m=0;m<n;m++){const l0=a+(b-a)*m/n,l1=a+(b-a)*(m+1.15)/n,y0=la+(lb-la)*m/n,A=X3(y0,l0);if(!seen(A))continue;const tall=.055+.012*Math.sin(l0*1.7)+.009*Math.sin(l0*4.3),p0=proj(A),p1=proj(X3(y0,l1)),p2=proj(X3(y0,l1,1+tall)),p3=proj(X3(y0,l0,1+tall)),fade=Math.min(1,(l0+165)/14,(-45-l0)/14),g=x.createLinearGradient(...p0,...p3);
+        g.addColorStop(0,`rgba(125,255,196,${.75*fade})`);g.addColorStop(.25,`rgba(60,230,160,${.34*fade})`);g.addColorStop(1,'rgba(60,150,220,0)');x.fillStyle=g;x.beginPath();x.moveTo(...p0);x.lineTo(...p1);x.lineTo(...p2);x.lineTo(...p3);x.fill()}}
+    x.globalCompositeOperation='source-over'}
+  // rough air: one mark per station, sized by the ripples it measured in that hour
+  if(s.rough){x.globalCompositeOperation='lighter';for(const[la,lo,p]of s.rough){if(p<.7)continue;const q3=X3(la,lo);if(!seen(q3))continue;const[a,b]=proj(q3),r=Math.min(1,(p-.4)/3.5),R2=(5+13*r)*Math.min(1,G.F/800),g=x.createRadialGradient(a,b,0,a,b,R2);g.addColorStop(0,`rgba(255,170,222,${.45+.4*r})`);g.addColorStop(.22,`rgba(255,100,185,${.18+.2*r})`);g.addColorStop(1,'rgba(255,80,170,0)');x.fillStyle=g;x.beginPath();x.arc(a,b,R2,0,7);x.fill()}x.globalCompositeOperation='source-over'}
+  x.font='700 16px "Atkinson Hyperlegible",sans-serif';for(const[n,la,lo]of LAB){const[a,b]=proj(X3(la,lo));x.beginPath();x.arc(a,b,4.5,0,7);x.fillStyle='#fff';x.fill();x.lineWidth=4;x.strokeStyle='rgba(3,8,20,.85)';const left=lo>-95&&w<861;x.textAlign=left?'right':'left';x.strokeText(n,a+(left?-10:10),b+5);x.fillText(n,a+(left?-10:10),b+5)}
+}
+let LAB=[];
+function show(quick){const S=SC[scene],i=Math.round(T),a=Math.floor(T),b=Math.min(S.length-1,a+1),s=S[i];if(sky)sky.draw(S[a].g,S[b].g,T-a,{globe:G,pal:PAL,maxdpr:quick?1:1.5});
+  const v=CITY.map(c=>[...c,tecAt(s.g,c[1],c[2])]).sort((p,q)=>q[3]-p[3]),hi=v[0],lo=v.at(-1),r=hi[3]/lo[3];LAB=r<1.3?[]:[hi,lo];
+  const live=scene==='live'&&i===S.length-1&&Date.now()-s.t<3*36e5,was=live?'is':'was',m=mean(s.g);
+  $('when').textContent=live?'Right now':scene==='storm'?new Date(s.t).toLocaleString([],{weekday:'long',hour:'numeric'})+', May '+new Date(s.t).getDate()+', 2024':clock(s.t);
+  const cmp=r<1.3?`The sky ${was} about the same from coast to coast.`:`The sky over ${hi[0]} ${was} ${r<1.75?'half again as thick as':r<2.4?'twice as thick as':Math.round(r)+' times as thick as'} over ${lo[0]}.`;
+  const nr=s.rough?s.rough.filter(q=>q[2]>=1).length:0,rough=s.rough&&nr/s.rough.length,day=scene==='storm'&&i>=24?mean(S[i-24].g):null,thin=day&&m/day<.6;
+  // the headline is what matters for RTK (smooth or rough); how thick it is where comes second
+  let h=cmp,sub='No station readings for this hour, so we can’t say if it was smooth.';
+  if(rough!=null){const cnt=`${nr} of ${s.rough.length} stations ${live?'are measuring':'measured'} rough air`;
+    [h,sub]=rough<.03?[`The sky ${was} smooth.`,`That’s what RTK needs. ${cmp}`]:rough<.1?[`The sky ${was} mostly smooth.`,`${cnt}, which can slow a fix near them. ${cmp}`]:rough<.5?[`The sky ${was} rough in places.`,`${cnt}, and rough air can break an RTK fix. ${cmp}`]:[`The sky ${was} rough.`,`${cnt}. Expect RTK trouble in an hour like this. ${cmp}`]}
+  if(scene==='storm'){const pc=Math.round(rough*100);[h,sub]=rough>=.5?['The storm tore the sky apart.',`${pc}% of stations measured rough air this hour. ${cmp}`]:thin?['The storm stripped the sky thin.',`At this hour a day earlier it was ${(day/m).toFixed(1).replace('.0','')} times as thick. ${pc}% of stations measured rough air.`]:s.kp<5?['The sky before the storm.',cmp]:['The storm had arrived.',`${pc}% of stations measured rough air this hour. ${cmp}`]}
+  $('h').textContent=h;$('sub').textContent=sub;
+  $('capt').textContent=innerWidth<861?(scene==='storm'?`Storm level ${Math.round(s.kp)} of 9`:'U.S. average'):scene==='storm'?`Storm level ${Math.round(s.kp)} of 9. Average thickness over the U.S.`:'Average thickness over the U.S., last 48 hours';
+  const L=e=>e&&e.filter(q=>q[0]>=-125&&q[0]<=-67&&q[1]!=null).map(q=>q[1]),l=L(s.edge);$('ka').style.display=l&&l.length?'':'none';$('ka').lastElementChild.textContent='aurora’s southern edge'+(s.est?' (estimated)':'');$('kr').style.display=s.rough&&s.rough.some(q=>q[2]>=.7)?'':'none';
+  $('range').value=i;$('range').setAttribute('aria-valuetext',clock(s.t));$('pick').style.left=(T+.5)/S.length*100+'%';lines()}
+function chart(){const S=SC[scene],n=S.length,m=S.map(s=>mean(s.g)),mx=Math.max(...m)*1.05,pt=m.map((v,i)=>`${((i+.5)/n*1000).toFixed(1)},${(66-v/mx*58).toFixed(1)}`);
+  $('area').innerHTML=`<defs><linearGradient id=ar x1=0 y1=0 x2=0 y2=1><stop offset=0 stop-color="#2f97e0"/><stop offset=1 stop-color="#0c3f86"/></linearGradient></defs><path d="M${.5/n*1000},66 L${pt.join(' ')} L${(n-.5)/n*1000},66Z" fill="url(#ar)"/>`;
+  $('range').max=n-1;$('swap').textContent=scene==='live'?(innerWidth<861?'May 2024 storm':'See the May 2024 storm'):'Back to now';
+  $('ticks').innerHTML=S.map((s,i)=>new Date(s.t).getHours()===0&&i<n-(innerWidth<600?9:3)&&new Date(s.t).getTime()!==0&&(i===0||new Date(S[i-1].t).getHours()!==0)?`<span style="left:${i/n*100}%">${new Date(s.t).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}</span>`:'').join('')}
+const stop=()=>{cancelAnimationFrame(timer);timer=0;$('play').textContent='Play'};
+$('play').onclick=()=>{if(timer){stop();T=Math.round(T);return show()}const S=SC[scene];if(T>=S.length-1)T=0;$('play').textContent='Pause';let t0=performance.now();const f=t=>{T=Math.min(S.length-1,T+Math.min(100,t-t0)/320);t0=t;const e=T>=S.length-1;show(!e);if(e)return stop();timer=requestAnimationFrame(f)};timer=requestAnimationFrame(f)};
+$('range').oninput=e=>{stop();T=+e.target.value;show()};
+const go=(s,i)=>{stop();scene=s;T=i;chart();show()};let SP;const storm=i=>(SP||=get('sky-may2024.json').then(load)).then(x=>{SC.storm=x;go('storm',Math.min(i,x.length-1))});
+$('swap').onclick=()=>scene==='live'?storm(0).catch(()=>{SP=null;$('capt').textContent='The storm didn’t load. Try again in a moment.'}):go('live',SC.live.length-1);
+$('view').onmousemove=e=>{const p=hit(e.offsetX,e.offsetY),v=p&&p[0]>5&&p[1]>-160&&p[1]<-45?tecAt(SC[scene][Math.round(T)].g,...p):null;if(v==null)return $('tip').style.display='none';$('tip').textContent=`${v.toFixed(0)} TECU, ${v<10?'thin':v<25?'middling':v<50?'thick':'very thick'}`;$('tip').style.cssText+=`;display:block;left:${Math.min(innerWidth-190,e.offsetX+14)}px;top:${e.offsetY+14}px`};$('view').onmouseleave=()=>$('tip').style.display='none';
+addEventListener('resize',()=>{camera();chart();show()});
+(async()=>{SC.live=await load(W.live);const bd=Promise.all([get('us-states-10m.json'),get('countries-110m.json')]);if(!window.topojson&&document.readyState!=='complete')await new Promise(r=>addEventListener('load',r,{once:true}));await bd.then(b=>borders(...b)).catch(()=>{});await document.fonts.ready;camera();sky=Sky($('g'),GEO);
+  const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),mixc=x=>{x=Math.min(1,x)*7;const i=Math.min(6,x|0);return hex(PAL[i]).map((c,j)=>Math.round(c+(hex(PAL[i+1])[j]-c)*(x-i)))};$('ramp').innerHTML=Array.from({length:14},(_,i)=>`<i style="background:rgb(${mixc((i+2)/18)})"></i>`).join('');
+  $('foot').innerHTML='Thickness is total electron content. Last 48 hours: NOAA GloTEC, aurora from NOAA OVATION. May 2024: hourly maps from CODE, an analysis center of the International GNSS Service (Dach and others, 2026, <a href="https://doi.org/10.48620/97773">CODE final product series for the IGS</a>, Astronomical Institute, University of Bern), read onto a coarser grid; the aurora edge that weekend is estimated from the storm level. Rough air: NOAA and EarthScope stations, leaving out any that read rough even when the sky is calm. Not a forecast, and not your RTK answer.';
+  const q=new URLSearchParams(location.hash.slice(1)),n=SC.live.length-1;go('live',q.has('at')?Math.max(0,Math.min(n,+q.get('at')||0)):n);if(q.has('storm'))await storm(+q.get('at')||24).catch(()=>{SP=null});document.body.dataset.ready=1})();
+// fresh numbers every 30 min, unless someone is playing it, looking at another hour or the storm, or the tab is hidden
+setTimeout(function due(){if(document.hidden||timer||scene!=='live'||Math.round(T)!==SC.live.length-1)return setTimeout(due,3e4);location.reload()},18e5);
+</script>
+{{BEACON}}</body></html>

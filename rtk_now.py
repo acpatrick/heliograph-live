@@ -538,3 +538,9 @@ if __name__ == "__main__":
         print("backfill:", backfill.run(days=3, max_hours=2))
     except Exception as e:
         print("backfill step failed:", e)
+    try:                       # the full-screen sky page (skylive.py, 2026-12-24; switch HELIO_SKYPAGE, default off)
+        import skylive
+        if skylive.on():
+            print("sky page:", skylive.run())
+    except Exception as e:
+        print("sky page failed:", type(e).__name__, e)

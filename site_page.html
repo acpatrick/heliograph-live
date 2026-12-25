@@ -67,7 +67,7 @@ body.spot h1{font-size:clamp(42px,4.4vw,66px)} #stale:not([hidden]) + #first{min
 @media (max-width:860px){body.spot h1{font-size:46px}}
 #stale{background:#14202b;color:#fff;padding:10px 40px;font-weight:700}
 .links{display:flex;flex-wrap:wrap;align-items:center;gap:2px 20px;min-height:44px;font-size:16px;max-width:500px}
-.links button{background:none;border:0;padding:9px 0;text-decoration:underline;text-underline-offset:3px} .links label{display:flex;align-items:center;gap:8px;padding:9px 0;cursor:pointer} .links input{width:18px;height:18px;margin:0;accent-color:#14202b}
+.links button{background:none;border:0;padding:9px 0;text-decoration:underline;text-underline-offset:3px} .links a{display:flex;align-items:center;padding:9px 0} .links label{display:flex;align-items:center;gap:8px;padding:9px 0;cursor:pointer} .links input{width:18px;height:18px;margin:0;accent-color:#14202b}
 #err{display:none;background:#fff;color:var(--ink);border-radius:6px;padding:12px 14px;margin:8px 0 0;max-width:460px;font-size:16px}
 .picks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px} .picks button{background:#fff;border:1.5px solid #8d9aa6;border-radius:4px;padding:8px 12px;min-height:40px} .pmore{margin:8px 0 0}
 #bd{display:block;background:none;color:inherit;padding:0;margin:6px 0 0;font-size:16px} .bdrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -84,8 +84,8 @@ body.spot h1{font-size:clamp(42px,4.4vw,66px)} #stale:not([hidden]) + #first{min
 .sctab th{text-align:right;font-weight:700;padding:8px 0 8px 10px;vertical-align:bottom} .sctab td{text-align:right;padding-left:10px} .sctab th:first-child,.sctab td:first-child{text-align:left;width:auto;padding-left:0;color:inherit}
 #ttl{position:fixed;display:none;background:var(--ink);color:#fff;font-size:15px;padding:6px 10px;border-radius:4px;pointer-events:none;z-index:9}
 #about h3{font-size:19px;margin:26px 0 8px} #about ol{margin:0;padding-left:22px;max-width:62ch} #about li{margin:0 0 10px} #about textarea{width:100%;max-width:640px;font:14px/1.45 Consolas,monospace;border:1px solid var(--line);border-radius:4px;padding:10px;resize:none;color:var(--ink)}
-@media (max-width:860px){#stale{padding:10px 20px} #sckey{font-size:15px} #scchart text{font-size:12px} .links{gap:0 18px} header a,.links button,.links label{min-height:44px} .links button{padding:10px 0}}
-@media (min-width:861px) and (max-height:780px){.links{min-height:0;font-size:15px} .links button,.links label{padding:4px 0}}
+@media (max-width:860px){#stale{padding:10px 20px} #sckey{font-size:15px} #scchart text{font-size:12px} .links{gap:0 18px} header a,.links button,.links a,.links label{min-height:44px} .links button{padding:10px 0}}
+@media (min-width:861px) and (max-height:780px){.links{min-height:0;font-size:15px} .links button,.links a,.links label{padding:4px 0}}
 </style></head><body data-v=0>
 <div id=stale hidden></div>
 <div id=first>
@@ -93,7 +93,7 @@ body.spot h1{font-size:clamp(42px,4.4vw,66px)} #stale:not([hidden]) + #first{min
   <div id=where></div><div aria-live=polite><h1 id=h></h1><p id=sub></p></div><p id=next></p>
   <form id=f><input id=q placeholder="Your address, town or ZIP" aria-label="Your address, town or ZIP code" autocomplete=street-address inputmode=search><button>Check my spot</button></form>
   <div id=err role=status></div>
-  <div class=links><button type=button id=me>Use my location</button><button type=button id=whole hidden>Whole country</button><label id=remrow hidden><input type=checkbox id=rem> Open here next time</label></div>
+  <div class=links><button type=button id=me>Use my location</button><button type=button id=whole hidden>Whole country</button><a id=skylink hidden href="sky.html">See the sky</a><label id=remrow hidden><input type=checkbox id=rem> Open here next time</label></div>
   <form id=bd hidden><div class=bdrow><label for=bdq>My base is</label><input id=bdq inputmode=decimal autocomplete=off maxlength=5 placeholder="5" aria-describedby=bdnote><span class=bdu role=group aria-label=Units><button type=button data-u=mi>miles</button><button type=button data-u=km>km</button></span> away <button type=button class=bdclr id=bdclr hidden>Clear</button></div><p id=bdnote></p></form></section>
  <section id=map aria-label="Map of RTK trouble"><div id=plot><canvas id=c></canvas></div><div id=key></div></section>
  <section id=time aria-label="Timeline"><div id=cap></div><div id=band><div id=cols></div><input type=range id=range min=0 step=1 aria-label="Hour shown"><div id=pick></div></div><div id=ticks></div></section>

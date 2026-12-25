@@ -97,7 +97,7 @@ def publish():
     for f in (ROOT / "site_extra").glob("*"):         # files the site needs on every publish (Google Search Console check)
         shutil.copyfile(f, SITE / f.name)
     # sitemap for Google Search Console: the real pages only (not the forwarders, the check file or the preview)
-    pages = (["", "storms.html"] + (["alerts.html"] if (SITE / "alerts.html").exists() else []) + sorted(f.name for f in SITE.glob("guide-*.html")) + sorted(f.name for f in SITE.glob("storm-*.html"))
+    pages = (["", "storms.html"] + (["sky.html"] if (SITE / "sky.html").exists() else []) + (["alerts.html"] if (SITE / "alerts.html").exists() else []) + sorted(f.name for f in SITE.glob("guide-*.html")) + sorted(f.name for f in SITE.glob("storm-*.html"))
              + sorted(f.name for f in SITE.glob("replay-*.html")))
     (SITE / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                                       + "".join(f"<url><loc>https://acpatrick.github.io/heliograph/{p}</loc></url>\n" for p in pages)
