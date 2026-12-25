@@ -130,6 +130,31 @@ ripple, and those ripples hit the signals differently from moment to moment, so 
 }
 
 
+# HELIO_NEWWORDS=1 or ref/newwords.flag (2026-12-24, default off): the headlines the redesigned page really shows
+# ("Probably not the sky." / "Could be the sky." / "It's probably the sky.") instead of the old page's. Same cutoffs, 15% and 40%.
+NEWWORDS = [
+    ("""If it says <strong>Good to go</strong> and the storm level is low,
+space weather is very unlikely to be your problem: keep going down this list. If it says <strong>Expect slow fixes</strong> or
+<strong>Wait if you can</strong>, the storm is a likely cause, and most rough stretches at our test sites were over within a few hours.""",
+     """If it says <strong>Probably not the sky</strong>, keep going down
+this list. If it says <strong>It's probably the sky</strong>, a storm is the likely cause, and most rough stretches at our test sites
+were over within a few hours. If it says <strong>Could be the sky</strong>, it may be either one: go down the list, and check the page
+again in an hour or two."""),
+    ("<strong>Good to go:</strong> space weather isn't the likely cause.", "<strong>Probably not the sky:</strong> space weather isn't the likely cause."),
+    ("<strong>Expect slow fixes or Wait if you can:</strong> a storm is likely. The mower may pause waiting for a good signal.</li>",
+     """<strong>Could be the sky:</strong> it may be either one. Check your setup, then look at the page again in an hour or two.</li>
+<li><strong>It's probably the sky:</strong> a storm is the likely cause. The mower may pause waiting for a good signal.</li>"""),
+    ("the map's\n<strong>Wait if you can</strong> level.", "where\nthe page says <strong>It's probably the sky</strong>."),
+]
+
+
+def words(t):
+    if os.environ.get("HELIO_NEWWORDS") == "1" or (ROOT / "ref" / "newwords.flag").exists():
+        for a, b in NEWWORDS:
+            t = t.replace(a, b)
+    return t
+
+
 def write():
     # HELIO_LOCATECTA=1 or ref/locatecta.flag (2026-12-16, default off): the button opens the map and runs Locate me
     # (index.html#locate). Turn on only once the live page (site_page.html) handles #locate.
@@ -142,7 +167,7 @@ def write():
                 f'<meta property="og:title" content="{html.escape(title)}"><meta property="og:description" content="{html.escape(desc)}">'
                 f'<meta property="og:image" content="https://acpatrick.github.io/heliograph/og.png"><meta name="twitter:card" content="summary_large_image">'
                 f'<style>{usmap.CSS}{EXTRA_CSS}</style></head><body>{usmap.BRAND}<div class="guide"><h1>{html.escape(title)}</h1>'
-                f'<p class="sub">{html.escape(desc)}</p>{body}<a class="cta" href="{cta}">Check RTK at your spot now</a>'
+                f'<p class="sub">{html.escape(desc)}</p>{words(body)}<a class="cta" href="{cta}">Check RTK at your spot now</a>'
                 f'<div class="more"><b>More guides</b>{links}</div></div></body></html>')
         if "—" in page:
             raise SystemExit(f"{name}: no em dashes in public writing")

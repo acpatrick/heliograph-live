@@ -246,7 +246,7 @@ try{{const v=localStorage.getItem('heliograph.state');if(v&&s.querySelector('opt
             f'<meta property="og:title" content="{title}"><meta property="og:description" content="{H.escape(desc)}">'
             f'<meta property="og:image" content="{URL}og.png"><meta name="twitter:card" content="summary_large_image">'
             f'<style>{usmap.CSS}{guides.EXTRA_CSS}{css}</style></head><body>{usmap.BRAND}<div class="guide"><h1>{title}</h1>'
-            f'<p class="sub">{H.escape(desc)}</p>{body}<a class="cta" href="index.html">Check RTK at your spot now</a></div></body></html>')
+            f'<p class="sub">{H.escape(desc)}</p>{guides.words(body)}<a class="cta" href="index.html">Check RTK at your spot now</a></div></body></html>')
     if "—" in page:
         raise SystemExit("alerts.html: no em dashes in public writing")
     (OUT / "alerts.html").write_text(page, encoding="utf-8")
