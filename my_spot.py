@@ -106,6 +106,13 @@ def cme_watch():
     return sorted(keep, key=lambda b: b["arrival"])
 
 
+# Lighter page (2026-12-28). The redesign (12-23) reads only the turbulence numbers ("g"), but the page still carried the
+# old map's picture of them: about half of its download. OFF-SWITCH, default off: HELIO_SLIMTURB=1 (cloud) or
+# ref/slimturb.flag (PC).
+def slimturb_on():
+    return os.environ.get("HELIO_SLIMTURB") == "1" or (ROOT / "ref" / "slimturb.flag").exists()
+
+
 def turbulence(c):
     """The purple layer: last hour's turbulence readings (reused from the chance grid, no second download) as a
     PNG for the web map, plus a coarse grid for the hover text. Web maps stretch latitude (Web Mercator), so the
@@ -118,15 +125,18 @@ def turbulence(c):
     G = pd.DataFrame(c["turb"], columns=["lat", "lon", "o05"])
     F = turb_live.field(G)
     T = turb_live
+    q = np.where(np.isnan(F), 255, np.clip(np.round(F * 100), 0, 100)).astype("u1")
+    slim = {"rows": int(F.shape[0]), "cols": int(F.shape[1]), "lat1": T.LAT1, "lon0": T.LON0, "step": T.STEP,
+            "g": base64.b64encode(q.tobytes()).decode(), "n": len(G)}
+    if slimturb_on():
+        return slim
     merc = lambda la: np.log(np.tan(np.pi / 4 + np.radians(la) / 2))
     H = F.shape[0] * 2
     lat = np.degrees(2 * np.arctan(np.exp(np.linspace(merc(T.LAT1), merc(T.LAT0), H))) - np.pi / 2)
     Fm = F[np.clip(((T.LAT1 - lat) / T.STEP).astype(int), 0, F.shape[0] - 1)]
-    q = np.where(np.isnan(F), 255, np.clip(np.round(F * 100), 0, 100)).astype("u1")
     ramp = ",".join(f"rgba{r[1][:3] + (round(max(r[1][3], 25) / 255, 2),)} {r[0] * 100 / T.RAMP[-1][0]:.0f}%" for r in T.RAMP)
     return {"png": base64.b64encode(T.png(Fm, F.shape[1] * 2, H)).decode(), "bounds": [[T.LAT0, T.LON0], [T.LAT1, T.LON1]],
-            "rows": int(F.shape[0]), "cols": int(F.shape[1]), "lat1": T.LAT1, "lon0": T.LON0, "step": T.STEP,
-            "g": base64.b64encode(q.tobytes()).decode(), "ramp": ramp, "n": len(G)}
+            "ramp": ramp, **slim}
 
 
 # Map dot latitudes (2026-12-15). NOAA pairs carry the midpoint of their stations' geocentric latitudes
