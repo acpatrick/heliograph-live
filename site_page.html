@@ -73,7 +73,7 @@ body.spot h1{font-size:clamp(42px,4.4vw,66px)} #stale:not([hidden]) + #first{min
 #bd{display:block;background:none;color:inherit;padding:0;margin:6px 0 0;font-size:16px} .bdrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 #bd input{flex:none;width:66px;background:#fff;color:var(--ink);border-radius:4px;padding:8px 10px} .bdu{display:flex;border:1.5px solid currentColor;border-radius:4px;overflow:hidden}
 .bdu button,.bdclr{background:none;color:inherit;font-weight:400;padding:7px 12px;border-radius:0} .bdu button.on{background:#fff;color:var(--ink);font-weight:700} .bdclr{text-decoration:underline;padding:7px 4px}
-#bdnote{margin:6px 0 0;font-size:15px;max-width:34em}
+#bdnote{margin:6px 0 0;font-size:15px;max-width:34em} #bdmore{margin:0;font-size:15px} #bdmore a{display:inline-block;padding:7px 0}
 .report{border-top:1px solid var(--line);margin:26px 0 0;padding:22px 0 0;max-width:640px} .report .rq{font-weight:700;margin:0 0 10px} .rnote{color:var(--soft);font-size:15px}
 .rbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px} .rbtns button{background:#fff;border:1.5px solid #8d9aa6;border-radius:4px;padding:10px 14px;min-height:44px;text-align:left} .rbtns button.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .report label{display:block;margin:12px 0 4px;font-size:15px} .report select,.report input,.report textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:#fff;border:1.5px solid #8d9aa6;border-radius:4px;padding:9px 10px} .report textarea{min-height:70px}
@@ -94,7 +94,7 @@ body.spot h1{font-size:clamp(42px,4.4vw,66px)} #stale:not([hidden]) + #first{min
   <form id=f><input id=q placeholder="Your address, town or ZIP" aria-label="Your address, town or ZIP code" autocomplete=street-address inputmode=search><button>Check my spot</button></form>
   <div id=err role=status></div>
   <div class=links><button type=button id=me>Use my location</button><button type=button id=whole hidden>Whole country</button><a id=skylink hidden href="sky.html">See the sky</a><label id=remrow hidden><input type=checkbox id=rem> Open here next time</label></div>
-  <form id=bd hidden><div class=bdrow><label for=bdq>My base is</label><input id=bdq inputmode=decimal autocomplete=off maxlength=5 placeholder="5" aria-describedby=bdnote><span class=bdu role=group aria-label=Units><button type=button data-u=mi>miles</button><button type=button data-u=km>km</button></span> away <button type=button class=bdclr id=bdclr hidden>Clear</button></div><p id=bdnote></p></form></section>
+  <form id=bd hidden><div class=bdrow><label for=bdq>My base is</label><input id=bdq inputmode=decimal autocomplete=off maxlength=5 placeholder="5" aria-describedby=bdnote><span class=bdu role=group aria-label=Units><button type=button data-u=mi>miles</button><button type=button data-u=km>km</button></span> away <button type=button class=bdclr id=bdclr hidden>Clear</button></div><p id=bdnote></p><p id=bdmore><a href="guide-base-distance.html">How much does distance matter?</a></p></form></section>
  <section id=map aria-label="Map of RTK trouble"><div id=plot><canvas id=c></canvas></div><div id=key></div></section>
  <section id=time aria-label="Timeline"><div id=cap></div><div id=band><div id=cols></div><input type=range id=range min=0 step=1 aria-label="Hour shown"><div id=pick></div></div><div id=ticks></div></section>
 </div>
@@ -121,7 +121,7 @@ body.spot h1{font-size:clamp(42px,4.4vw,66px)} #stale:not([hidden]) + #first{min
   <h3>The pattern behind the headline</h3>
   <p>That’s the real sky for the hour shown: how many electrons GPS signals have to cross, from NOAA. It’s thicker by day and in storms. It isn’t a forecast, and hours with no sky data stay plain.</p>
   <h3>Guides</h3>
-  <p><a href="guide-is-it-the-sky.html">RTK not working? Is it the sky or your setup?</a><br><a href="guide-solar-storms-rtk.html">Do solar storms affect RTK GPS?</a><br><a href="guide-kp-index.html">What is the Kp index?</a><br><a href="guide-robot-mower-rtk.html">Robot mower lost RTK?</a><br><a href="feed.xml">Storm reports by RSS</a></p>
+  <p><a href="guide-is-it-the-sky.html">RTK not working? Is it the sky or your setup?</a><br><a href="guide-solar-storms-rtk.html">Do solar storms affect RTK GPS?</a><br><a href="guide-base-distance.html">How far can you be from your RTK base?</a><br><a href="guide-kp-index.html">What is the Kp index?</a><br><a href="guide-robot-mower-rtk.html">Robot mower lost RTK?</a><br><a href="feed.xml">Storm reports by RSS</a></p>
   <h3>Put RTK status on your site</h3>
   <p>Co-op, dealer or ag site? Paste this where you want the badge. It updates every hour and links back here. The same status is at <a href="status.json">status.json</a>.</p>
   <p><img src="badge.svg" alt="RTK status" height=22></p>
